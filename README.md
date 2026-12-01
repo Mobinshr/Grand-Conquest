@@ -41,7 +41,7 @@
 - خروجی CI با امضای debug ساخته می‌شود.
 - هر بار که کد، داده یا اسکریپت نقشه تغییر کند، CI ابتدا دادهٔ تاریخی را تولید، پروژه را تست، سپس APK را در GitHub Release منتشر می‌کند.
 
-برای ساخت محلی، Godot 4.7، Java 17، Android SDK، export templates همان نسخهٔ Godot و Python 3 لازم است.
+برای ساخت محلی، Godot 4.7، Java 17، Android SDK، export templates همان نسخهٔ Godot و Python 3.12 لازم است. پیش از تولید نقشه، وابستگی هندسی را نصب کنید: `python -m pip install "shapely>=2.0,<3"`.
 
 ## محدودیت‌های گیم‌پلی
 
