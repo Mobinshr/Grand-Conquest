@@ -6,6 +6,7 @@ config/name="Grand Conquest"
 config/version="0.6.1"
 config/description="A 2D World War II grand strategy prototype."
 run/main_scene="res://scenes/main.tscn"
+run/main_loop_type="ProjectMainLoop"
 
 [display]
 window/handheld/orientation="landscape"
@@ -26,5 +27,4 @@ enabled=PackedStringArray("res://addons/sentry/plugin.cfg")
 
 [sentry]
 options/auto_init=false
-options/auto_metrics=true
 options/dsn=""

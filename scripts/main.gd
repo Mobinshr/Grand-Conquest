@@ -664,12 +664,6 @@ func _setup_diagnostics() -> void:
 
 
 func _initialize_diagnostics(dsn: String) -> void:
-    SentrySDK.init(func(options: SentryOptions) -> void:
-        options.dsn = dsn
-        options.environment = "production"
-        options.release = "grand-conquest@" + str(ProjectSettings.get_setting("application/config/version", "0.0.0"))
-        options.traces_sample_rate = 0.10
-        options.auto_metrics = true
-        options.attach_scene_tree = false
-    )
-    SentrySDK.add_breadcrumb(SentryBreadcrumb.create("Player opted in to diagnostics"))
+    var main_loop = Engine.get_main_loop()
+    if main_loop.has_method("initialize_sentry"):
+        main_loop.initialize_sentry(dsn)
