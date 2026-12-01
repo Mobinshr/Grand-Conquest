@@ -2,6 +2,7 @@ extends Control
 
 const WorldMap = preload("res://scripts/world_map.gd")
 const GameClock = preload("res://scripts/game_clock.gd")
+const ArmyManager = preload("res://scripts/army_manager.gd")
 
 const MONTH_NAMES: Array[String] = [
 	"", "ژانویه", "فوریه", "مارس", "آوریل", "مه", "ژوئن",
@@ -12,11 +13,15 @@ var _countries: Array = []
 var _country_by_id: Dictionary = {}
 var _selected_country_id: String = "GER"
 var _clock
+var _army_manager
 var _world_map
 var _date_label: Label
 var _speed_label: Label
 var _country_name_label: Label
 var _capital_label: Label
+var _army_name_label: Label
+var _army_details_label: Label
+var _command_label: Label
 var _speed_buttons: Array[Button] = []
 
 
@@ -24,14 +29,18 @@ func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_load_country_data()
 	_clock = GameClock.new()
+	_army_manager = ArmyManager.new()
 	_clock.date_changed.connect(_on_date_changed)
+	_army_manager.armies_changed.connect(_on_armies_changed)
 	_build_interface()
 	_on_date_changed(_clock.day, _clock.month, _clock.year)
 	_select_country(_selected_country_id)
+	_update_army_panel()
 
 
 func _process(delta: float) -> void:
 	_clock.tick(delta)
+	_army_manager.tick(delta)
 
 
 func _load_country_data() -> void:
@@ -72,6 +81,7 @@ func _build_interface() -> void:
 	_build_header(layout)
 	_build_map(layout)
 	_build_country_info(layout)
+	_build_army_panel(layout)
 	_build_country_strip(layout)
 	_build_status(layout)
 
@@ -90,10 +100,7 @@ func _build_header(parent: VBoxContainer) -> void:
 	title_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.add_child(title_box)
 
-	var title := _make_label("GRAND CONQUEST", 18, Color("#f3f5f7"))
-	title.add_theme_color_override("font_outline_color", Color("#000000", 0.45))
-	title.add_theme_constant_override("outline_size", 1)
-	title_box.add_child(title)
+	title_box.add_child(_make_label("GRAND CONQUEST", 18, Color("#f3f5f7")))
 	title_box.add_child(_make_label("جنگ جهانی دوم  •  سناریوی ۱۹۳۹", 11, Color("#9fb3c5")))
 
 	_date_label = _make_label("", 15, Color("#f0d7a1"))
@@ -125,7 +132,7 @@ func _build_header(parent: VBoxContainer) -> void:
 func _build_map(parent: VBoxContainer) -> void:
 	var map_frame := PanelContainer.new()
 	map_frame.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	map_frame.custom_minimum_size = Vector2(0, 260)
+	map_frame.custom_minimum_size = Vector2(0, 230)
 	map_frame.add_theme_stylebox_override("panel", _panel_style(Color("#101b2a"), Color("#31485b")))
 	parent.add_child(map_frame)
 
@@ -134,13 +141,16 @@ func _build_map(parent: VBoxContainer) -> void:
 	_world_map.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_world_map.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_world_map.set_countries(_countries)
+	_world_map.set_armies(_army_manager.armies, _army_manager.selected_id)
 	_world_map.country_selected.connect(_select_country)
+	_world_map.unit_selected.connect(_on_unit_selected)
+	_world_map.map_tapped.connect(_on_map_tapped)
 	map_frame.add_child(_world_map)
 
 
 func _build_country_info(parent: VBoxContainer) -> void:
 	var panel := _make_panel(Color("#172638"), Color("#30475b"))
-	panel.custom_minimum_size = Vector2(0, 58)
+	panel.custom_minimum_size = Vector2(0, 55)
 	parent.add_child(panel)
 
 	var row := HBoxContainer.new()
@@ -162,6 +172,37 @@ func _build_country_info(parent: VBoxContainer) -> void:
 	capital_box.add_child(_make_label("پایتخت", 10, Color("#94a9bb")))
 	_capital_label = _make_label("—", 14, Color("#d3dfeb"))
 	capital_box.add_child(_capital_label)
+
+
+func _build_army_panel(parent: VBoxContainer) -> void:
+	var panel := _make_panel(Color("#1b2b3d"), Color("#826f4c"))
+	panel.custom_minimum_size = Vector2(0, 64)
+	parent.add_child(panel)
+
+	var outer := VBoxContainer.new()
+	outer.add_theme_constant_override("separation", 1)
+	panel.add_child(outer)
+
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 8)
+	outer.add_child(row)
+
+	var text_box := VBoxContainer.new()
+	text_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	text_box.add_theme_constant_override("separation", 0)
+	row.add_child(text_box)
+
+	_army_name_label = _make_label("هیچ یگانی انتخاب نشده", 14, Color("#f3e4c4"))
+	text_box.add_child(_army_name_label)
+	_army_details_label = _make_label("برای انتخاب، روی نشان یک یگان در نقشه بزنید", 10, Color("#9fb3c5"))
+	text_box.add_child(_army_details_label)
+
+	var clear_button := _make_button("لغو انتخاب", Vector2(82, 32))
+	clear_button.pressed.connect(_clear_unit_selection)
+	row.add_child(clear_button)
+
+	_command_label = _make_label("پس از انتخاب یگان، روی مقصد دلخواه در نقشه بزنید.", 10, Color("#d6bd8b"))
+	outer.add_child(_command_label)
 
 
 func _build_country_strip(parent: VBoxContainer) -> void:
@@ -209,7 +250,7 @@ func _build_status(parent: VBoxContainer) -> void:
 	row.add_theme_constant_override("separation", 8)
 	parent.add_child(row)
 
-	var status := _make_label("نسخهٔ نمونه ۰.۱.۰  •  نقشهٔ فعلی شماتیک و تقریبی است", 10, Color("#8499ac"))
+	var status := _make_label("نسخهٔ نمونه ۰.۲.۰  •  یگان‌ها و حرکت آزمایشی هستند", 10, Color("#8499ac"))
 	status.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.add_child(status)
 	row.add_child(_make_label("MOBINSHR", 10, Color("#71879b")))
@@ -228,7 +269,60 @@ func _select_country(country_id: String) -> void:
 
 
 func _on_country_button_pressed(country_id: String) -> void:
+	_clear_unit_selection()
 	_select_country(country_id)
+
+
+func _on_unit_selected(unit_id: String) -> void:
+	_army_manager.select_unit(unit_id)
+	var unit := _army_manager.get_selected_unit()
+	if not unit.is_empty():
+		_select_country(str(unit.get("country_id", "")))
+		_command_label.text = "یگان انتخاب شد؛ برای صدور فرمان، مقصد را روی نقشه لمس کنید."
+
+
+func _on_map_tapped(map_position: Vector2) -> void:
+	if _army_manager.selected_id.is_empty():
+		_command_label.text = "ابتدا یکی از نشان‌های یگان را انتخاب کنید."
+		return
+
+	var destination := Vector2(
+		clampf(map_position.x, 0.0, 1000.0),
+		clampf(map_position.y, 0.0, 500.0)
+	)
+	if not _army_manager.issue_move(destination):
+		_command_label.text = "مقصد خیلی به موقعیت فعلی یگان نزدیک است."
+	else:
+		_command_label.text = "فرمان حرکت صادر شد؛ یگان در مسیر مستقیم پیشروی می‌کند."
+
+
+func _on_armies_changed(armies: Array, selected_id: String) -> void:
+	if is_instance_valid(_world_map):
+		_world_map.set_armies(armies, selected_id)
+	_update_army_panel()
+
+
+func _update_army_panel() -> void:
+	var unit := _army_manager.get_selected_unit()
+	if unit.is_empty():
+		_army_name_label.text = "هیچ یگانی انتخاب نشده"
+		_army_details_label.text = "برای انتخاب، روی نشان یک یگان در نقشه بزنید"
+		_command_label.text = "پس از انتخاب یگان، روی مقصد دلخواه در نقشه بزنید."
+		return
+
+	_army_name_label.text = str(unit.get("name", "یگان"))
+	var strength := int(unit.get("strength", 0))
+	var unit_country := str(unit.get("country_id", ""))
+	var country_name := str(_country_by_id.get(unit_country, {}).get("name", unit_country))
+	var strength_text := _to_persian_digits(str(strength))
+	var status_text := "در حال حرکت" if bool(unit.get("moving", false)) else "منتظر فرمان"
+	_army_details_label.text = "%s  •  %s نفر  •  %s" % [country_name, strength_text, status_text]
+	if bool(unit.get("moving", false)):
+		_command_label.text = "یگان در مسیر مستقیم به مقصد تعیین‌شده حرکت می‌کند."
+
+
+func _clear_unit_selection() -> void:
+	_army_manager.clear_selection()
 
 
 func _on_speed_pressed(speed: int) -> void:
