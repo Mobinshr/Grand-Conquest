@@ -20,11 +20,26 @@ jobs:
           version: 4.7-stable
           export-templates: false
 
-      - name: Import project resources
-        run: godot --headless --path . --editor --quit
+      - name: Import, launch and run gameplay assertions
+        shell: bash
+        run: |
+          set -euo pipefail
 
-      - name: Launch project headlessly
-        run: godot --headless --path . --quit-after 10
+          godot --headless --path . --editor --quit 2>&1 | tee /tmp/godot-import.log
+          if grep -Eq "SCRIPT ERROR:|Parse Error:|Compile Error:|ERROR: Failed to load script" /tmp/godot-import.log; then
+            echo "Godot import reported script errors."
+            exit 1
+          fi
 
-      - name: Test battle and territory capture
-        run: godot --headless --path . --script res://tests/combat_smoke_test.gd
+          godot --headless --path . --quit-after 10 2>&1 | tee /tmp/godot-launch.log
+          if grep -Eq "SCRIPT ERROR:|Parse Error:|Compile Error:|ERROR: Failed to load script" /tmp/godot-launch.log; then
+            echo "Godot launch reported script errors."
+            exit 1
+          fi
+
+          godot --headless --path . --script res://tests/combat_smoke_test.gd 2>&1 | tee /tmp/godot-gameplay-tests.log
+          if grep -Eq "SCRIPT ERROR:|Parse Error:|Compile Error:|ERROR: Failed to load script" /tmp/godot-gameplay-tests.log; then
+            echo "Gameplay test reported script errors."
+            exit 1
+          fi
+          grep -Fq "Gameplay smoke tests passed:" /tmp/godot-gameplay-tests.log
