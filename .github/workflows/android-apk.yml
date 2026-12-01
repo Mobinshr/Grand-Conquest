@@ -67,16 +67,50 @@ jobs:
           export/android/java_sdk_path = "$JAVA_HOME"
           EOF
 
-      - name: Restore permanent Mobin Apps signing key
+      - name: Restore permanent Mobin Apps signing key from one bundle secret
         env:
-          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          MOBIN_APPS_SIGNING_BUNDLE: ${{ secrets.MOBIN_APPS_SIGNING_BUNDLE }}
         shell: bash
         run: |
           set -euo pipefail
-          test -n "$ANDROID_KEYSTORE_BASE64" || { echo "::error::Missing ANDROID_KEYSTORE_BASE64 repository secret"; exit 1; }
-          printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/mobin-apps-release.jks"
-          test -s "$RUNNER_TEMP/mobin-apps-release.jks"
-          echo "ANDROID_KEYSTORE_PATH=$RUNNER_TEMP/mobin-apps-release.jks" >> "$GITHUB_ENV"
+          python - <<'PY'
+          import base64, os, re
+          from pathlib import Path
+
+          bundle = os.environ.get("MOBIN_APPS_SIGNING_BUNDLE", "")
+          if not bundle.strip():
+              raise SystemExit("Missing MOBIN_APPS_SIGNING_BUNDLE repository secret")
+
+          def read_value(name, next_name=None):
+              pattern = rf"(?m)^{re.escape(name)}\s*\r?\n([\s\S]*?)(?=\r?\n[A-Z][A-Z0-9_]+\s*\r?\n|\Z)"
+              match = re.search(pattern, bundle)
+              if not match:
+                  raise SystemExit(f"Bundle is missing {name}")
+              value = match.group(1).strip()
+              if not value:
+                  raise SystemExit(f"Bundle has an empty {name}")
+              return value
+
+          encoded = re.sub(r"\s+", "", read_value("ANDROID_KEYSTORE_BASE64"))
+          keystore = base64.b64decode(encoded, validate=True)
+          if not keystore:
+              raise SystemExit("Decoded keystore is empty")
+
+          path = Path(os.environ["RUNNER_TEMP"]) / "mobin-apps-release.jks"
+          path.write_bytes(keystore)
+          values = {
+              "ANDROID_KEYSTORE_PATH": str(path),
+              "ANDROID_KEYSTORE_PASSWORD": read_value("ANDROID_KEYSTORE_PASSWORD"),
+              "ANDROID_KEY_ALIAS": read_value("ANDROID_KEY_ALIAS"),
+              "ANDROID_KEY_PASSWORD": read_value("ANDROID_KEY_PASSWORD"),
+          }
+          with open(os.environ["GITHUB_ENV"], "a", encoding="utf-8") as env_file:
+              for key, value in values.items():
+                  if "\n" in value or "\r" in value:
+                      raise SystemExit(f"Invalid multiline value for {key}")
+                  env_file.write(f"{key}={value}\n")
+          print("Permanent signing bundle parsed and keystore restored.")
+          PY
 
 
       - name: Set up Python 3.12
@@ -107,10 +141,6 @@ jobs:
           test -s build/Grand-Conquest-0.6.0.apk
 
       - name: Sign APK with permanent Mobin Apps key (V1 + V2 + V3)
-        env:
-          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
-          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         shell: bash
         run: |
           set -euo pipefail
