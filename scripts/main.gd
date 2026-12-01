@@ -653,7 +653,7 @@ func _setup_diagnostics() -> void:
     dialog.title = "بهبود Grand Conquest"
     dialog.dialog_text = "با موافقت شما، خطاهای فنی، نرخ فریم و آمار کلی حافظه و سخت‌افزار برای بهبود بازی ارسال می‌شود. هیچ دادهٔ شخصی یا محتوای فایل ارسال نمی‌شود. این گزارش کاملاً اختیاری است."
     dialog.ok_button_text = "موافقم"
-    dialog.get_cancel_button().text = "فعلاً نه"
+    dialog.get_cancel_button().set_text("فعلاً نه")
     dialog.confirmed.connect(func() -> void:
         config.set_value("diagnostics", "consent", true)
         config.save("user://diagnostics.cfg")
