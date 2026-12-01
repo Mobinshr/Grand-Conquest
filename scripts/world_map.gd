@@ -8,6 +8,7 @@ const MAP_SIZE := Vector2(1000.0, 500.0)
 
 var _countries: Array = []
 var _armies: Array = []
+var _country_controllers: Dictionary = {}
 var selected_country_id: String = "GER"
 var selected_unit_id: String = ""
 var _zoom: float = 1.0
@@ -24,6 +25,11 @@ func _ready() -> void:
 
 func set_countries(value: Array) -> void:
 	_countries = value
+	queue_redraw()
+
+
+func set_country_controllers(value: Dictionary) -> void:
+	_country_controllers = value.duplicate(true)
 	queue_redraw()
 
 
@@ -68,7 +74,14 @@ func _draw() -> void:
 			continue
 
 		var country_id := str(country.get("id", ""))
+		var controller_id := str(_country_controllers.get(country_id, country_id))
 		var fill := Color.from_string(str(country.get("color", "#71869a")), Color("#71869a"))
+		if controller_id != country_id:
+			for controller_country in _countries:
+				if str(controller_country.get("id", "")) == controller_id:
+					fill = Color.from_string(str(controller_country.get("color", "#71869a")), fill)
+					break
+			fill = fill.darkened(0.08)
 		if country_id == selected_country_id:
 			fill = fill.lightened(0.22)
 
@@ -77,9 +90,14 @@ func _draw() -> void:
 		var border := screen_polygon.duplicate()
 		border.append(screen_polygon[0])
 		var border_color := Color("#e1e8ed")
+		var border_width := 1.0
+		if controller_id != country_id:
+			border_color = Color("#f0c77b")
+			border_width = 2.0
 		if country_id == selected_country_id:
 			border_color = Color("#ffe4a3")
-		draw_polyline(border, border_color, 1.5 if country_id == selected_country_id else 1.0, true)
+			border_width = 2.0
+		draw_polyline(border, border_color, border_width, true)
 
 		if _zoom >= 0.78:
 			var label_point := Vector2.ZERO
@@ -107,7 +125,7 @@ func _draw() -> void:
 
 func _draw_armies() -> void:
 	for unit in _armies:
-		if not unit is Dictionary:
+		if not unit is Dictionary or bool(unit.get("destroyed", false)):
 			continue
 
 		var unit_id := str(unit.get("id", ""))
@@ -134,6 +152,8 @@ func _draw_armies() -> void:
 		draw_circle(point, 13.0, Color("#0a111b"))
 		draw_circle(point, 10.0, country_color)
 		draw_arc(point, 10.0, 0.0, TAU, 24, Color("#f0f3f5"), 1.2, true)
+		if bool(unit.get("in_battle", false)):
+			draw_circle(point + Vector2(8.0, -8.0), 4.5, Color("#f07865"))
 
 		var unit_type := str(unit.get("type", "infantry"))
 		var symbol := "T" if unit_type == "armor" else "I"
@@ -261,6 +281,8 @@ func _handle_map_tap(screen_point: Vector2) -> void:
 
 	for index in range(_armies.size() - 1, -1, -1):
 		var unit: Dictionary = _armies[index]
+		if bool(unit.get("destroyed", false)):
+			continue
 		var unit_position: Vector2 = unit.get("position", Vector2.ZERO)
 		if _map_to_screen(unit_position).distance_to(screen_point) <= 21.0:
 			unit_selected.emit(str(unit.get("id", "")))
