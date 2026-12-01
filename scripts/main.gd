@@ -382,7 +382,7 @@ func _on_province_selected(province_id: String) -> void:
 		return
 
 	var owner_id := str(province.get("country_id", ""))
-	var controller_id := _province_manager.get_controller(province_id)
+	var controller_id: String = _province_manager.get_controller(province_id)
 	var controller_name := str(_country_by_id.get(controller_id, {}).get("name", controller_id))
 	_province_name_label.text = "استان انتخاب‌شده: %s" % str(province.get("name", province_id))
 	_province_control_label.text = "کنترل‌کننده: %s" % controller_name
