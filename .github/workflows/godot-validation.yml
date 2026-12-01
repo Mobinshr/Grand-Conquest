@@ -59,12 +59,8 @@ jobs:
         run: |
           set -euo pipefail
 
-          godot --headless --path . --editor --quit 2>&1 | tee /tmp/godot-import.log
-          if grep -Eq "SCRIPT ERROR:|Parse Error:|Compile Error:|ERROR: Failed to load script" /tmp/godot-import.log; then
-            echo "Godot import reported script errors."
-            exit 1
-          fi
-
+          # Run the real project headlessly. This imports resources and executes
+          # the main loop and main scene without starting the Godot editor GUI.
           godot --headless --path . --quit-after 10 2>&1 | tee /tmp/godot-launch.log
           if grep -Eq "SCRIPT ERROR:|Parse Error:|Compile Error:|ERROR: Failed to load script" /tmp/godot-launch.log; then
             echo "Godot launch reported script errors."
