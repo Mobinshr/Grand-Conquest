@@ -196,8 +196,13 @@ jobs:
       - name: Build historical September 1939 world map
         run: python3 tools/build_historical_map.py
 
-      - name: Import project resources
-        run: godot --headless --path . --editor --quit
+      - name: Validate tracked Godot global class registry
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -s .godot/global_script_class_cache.cfg
+          grep -F 'ProjectMainLoop' .godot/global_script_class_cache.cfg
+
 
       - name: Run project and gameplay tests
         shell: bash

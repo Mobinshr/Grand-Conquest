@@ -51,6 +51,13 @@ jobs:
           rm -rf addons/sentry
           cp -R "$RUNNER_TEMP/sentry-godot/addons/sentry" addons/sentry
 
+      - name: Validate tracked Godot global class registry
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -s .godot/global_script_class_cache.cfg
+          grep -F 'ProjectMainLoop' .godot/global_script_class_cache.cfg
+
       - name: Verify release version metadata
         run: python3 tools/validate_version.py
 
