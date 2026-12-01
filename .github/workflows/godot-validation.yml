@@ -31,6 +31,14 @@ jobs:
           version: 4.7-stable
           export-templates: false
 
+      - name: Set up Android SDK for Sentry plugin validation
+        uses: android-actions/setup-android@v4
+        with:
+          packages: "platform-tools"
+
+      - name: Start Android Debug Bridge
+        run: adb start-server
+
       - name: Install Sentry Godot SDK 2.5.1
         shell: bash
         run: |
