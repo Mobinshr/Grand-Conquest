@@ -3,6 +3,7 @@ extends SceneTree
 const ArmyManager = preload("res://scripts/army_manager.gd")
 const CombatManager = preload("res://scripts/combat_manager.gd")
 const MainScript = preload("res://scripts/main.gd")
+const ProvinceManager = preload("res://scripts/province_manager.gd")
 
 
 func _initialize() -> void:
@@ -29,6 +30,17 @@ func _run_tests() -> void:
 	polish_defender["position"] = Vector2(550.0, 190.0)
 
 	var combat_manager = CombatManager.new(country_data.get("countries", []), armies)
+	var province_file := FileAccess.open("res://data/provinces.json", FileAccess.READ)
+	assert(province_file != null, "Province data file must exist.")
+	var province_data = JSON.parse_string(province_file.get_as_text())
+	assert(province_data is Dictionary, "Province data must be valid JSON.")
+	var province_manager = ProvinceManager.new(
+		country_data.get("countries", []),
+		armies,
+		Callable(combat_manager, "is_at_war")
+	)
+	assert(province_manager.provinces.size() >= 7, "The central European theatre must contain at least seven provinces.")
+	assert(province_manager.get_frontlines().size() >= 2, "Germany and Poland must have a visible frontline.")
 	assert(combat_manager.is_at_war("GER", "POL"), "Germany and Poland must be at war in the starting scenario.")
 	combat_manager.check_for_battles()
 	assert(bool(german_armor.get("in_battle", false)), "Nearby enemy units must enter battle.")
@@ -48,7 +60,34 @@ func _run_tests() -> void:
 	combat_manager.check_conquests()
 	assert(combat_manager.get_country_controller("POL") == "GER", "Reaching Warsaw after all Polish defenders are gone must capture Poland.")
 
-	print("Combat smoke test passed: battle, casualties, unit destruction and capital capture.")
+	# Test regional capture independently from full-country conquest.
+	german_armor["destroyed"] = false
+	german_armor["strength"] = 14500
+	german_armor["position"] = Vector2(540.0, 177.0)
+	polish_defender["destroyed"] = false
+	polish_defender["strength"] = 11000
+	polish_defender["position"] = Vector2(560.0, 197.0)
+	polish_reserve["destroyed"] = false
+	polish_reserve["strength"] = 9000
+	polish_reserve["position"] = Vector2(558.0, 205.0)
+	var province_combat = CombatManager.new(country_data.get("countries", []), armies)
+	var province_manager_test = ProvinceManager.new(
+		country_data.get("countries", []),
+		armies,
+		Callable(province_combat, "is_at_war")
+	)
+	province_manager_test.check_captures()
+	assert(province_manager_test.get_controller("POL-WEST") == "GER", "An undefended border province should be captured when entered.")
+
+	polish_defender["destroyed"] = true
+	polish_defender["strength"] = 0
+	polish_reserve["destroyed"] = true
+	polish_reserve["strength"] = 0
+	german_armor["position"] = Vector2(560.0, 197.0)
+	province_manager_test.check_captures()
+	assert(province_manager_test.is_capital_captured("POL"), "Entering Warsaw after all defenders are gone should capture the capital province.")
+
+	print("Gameplay smoke tests passed: combat, casualties, province capture, frontline and capital province.")
 	quit(0)
 
 
