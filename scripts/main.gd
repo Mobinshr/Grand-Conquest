@@ -49,6 +49,7 @@ func _process(delta: float) -> void:
 	_clock.tick(delta)
 	var game_delta := delta * float(_clock.speed)
 	_army_manager.tick(game_delta)
+	_combat_manager.check_for_battles()
 	_combat_manager.check_conquests()
 
 
