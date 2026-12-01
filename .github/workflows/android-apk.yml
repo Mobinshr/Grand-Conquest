@@ -158,8 +158,8 @@ jobs:
         shell: bash
         run: |
           mkdir -p build
-          godot --headless --path . --export-debug "Android" build/Grand-Conquest-0.6.0.apk
-          test -s build/Grand-Conquest-0.6.0.apk
+          godot --headless --path . --export-debug "Android" build/Grand-Conquest-0.6.1.apk
+          test -s build/Grand-Conquest-0.6.1.apk
 
       - name: Sign APK with permanent Mobin Apps key (V1 + V2 + V3)
         shell: bash
@@ -178,14 +178,14 @@ jobs:
             --v2-signing-enabled true \
             --v3-signing-enabled true \
             --out "$RUNNER_TEMP/grand-conquest-signed.apk" \
-            build/Grand-Conquest-0.6.0.apk
-          mv "$RUNNER_TEMP/grand-conquest-signed.apk" build/Grand-Conquest-0.6.0.apk
+            build/Grand-Conquest-0.6.1.apk
+          mv "$RUNNER_TEMP/grand-conquest-signed.apk" build/Grand-Conquest-0.6.1.apk
 
       - name: Verify permanent certificate, V1/V2/V3 and package identity
         shell: bash
         run: |
           set -euo pipefail
-          APK="build/Grand-Conquest-0.6.0.apk"
+          APK="build/Grand-Conquest-0.6.1.apk"
           VERIFY_OUTPUT="$("$ANDROID_HOME/build-tools/35.0.1/apksigner" verify --verbose --print-certs --min-sdk-version 23 "$APK" 2>&1)"
           echo "$VERIFY_OUTPUT"
           grep -F "Verified using v1 scheme (JAR signing): true" <<< "$VERIFY_OUTPUT"
@@ -195,29 +195,29 @@ jobs:
           APK_SHA1="$(awk -F': ' '/Signer #1 certificate SHA-1 digest:/ { gsub(":", "", $2); print toupper($2); exit }' <<< "$VERIFY_OUTPUT")"
           test -n "$KEY_SHA1"
           test "$APK_SHA1" = "$KEY_SHA1"
-          "$ANDROID_HOME/build-tools/35.0.1/aapt" dump badging "$APK" | grep -F "package: name='com.mobinshr.grandconquest' versionCode='6' versionName='0.6.0'"
+          "$ANDROID_HOME/build-tools/35.0.1/aapt" dump badging "$APK" | grep -F "package: name='com.mobinshr.grandconquest' versionCode='7' versionName='0.6.1'"
 
       - name: Upload APK workflow artifact
         uses: actions/upload-artifact@v4
         with:
-          name: Grand-Conquest-0.6.0-Android-APK
-          path: build/Grand-Conquest-0.6.0.apk
+          name: Grand-Conquest-0.6.1-Android-APK
+          path: build/Grand-Conquest-0.6.1.apk
           if-no-files-found: error
           retention-days: 30
 
       - name: Publish APK GitHub prerelease
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v0.6.0
+          tag_name: v0.6.1
           target_commitish: ${{ github.sha }}
-          name: Grand Conquest 0.6.0
+          name: Grand Conquest 0.6.1
           prerelease: true
           make_latest: false
           fail_on_unmatched_files: true
           body: |
-            Grand Conquest 0.6.0 - Android ARM64 test build.
+            Grand Conquest 0.6.1 - Android ARM64 test build.
 
             This APK is signed with the permanent Mobin Apps release certificate (V1/V2/V3). Province borders and unit data are schematic gameplay placeholders, not a historically verified 1939 map.
-          files: build/Grand-Conquest-0.6.0.apk
+          files: build/Grand-Conquest-0.6.1.apk
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
