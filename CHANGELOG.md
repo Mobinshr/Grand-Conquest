@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.5.0 - Map-first mobile interface
+- Rebuilt the main HUD around a larger map viewport
+- Replaced stacked country, province and army cards with one compact information dock
+- Moved the country list into an optional horizontal drawer
+- Simplified the header and grouped time controls beside the scenario date
+- Added a dedicated compact command/status line
+- Bumped Android version code and version name to 5 / 0.5.0
+
+
 ## 0.4.0 - Provinces, frontlines and Android build
 - Added a province dataset for the Germany–Poland theatre
 - Added province selection and controller details
