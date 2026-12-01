@@ -1,11 +1,15 @@
 extends Control
 
 signal country_selected(country_id: String)
+signal unit_selected(unit_id: String)
+signal map_tapped(map_position: Vector2)
 
 const MAP_SIZE := Vector2(1000.0, 500.0)
 
 var _countries: Array = []
+var _armies: Array = []
 var selected_country_id: String = "GER"
+var selected_unit_id: String = ""
 var _zoom: float = 1.0
 var _camera_offset := Vector2.ZERO
 var _dragging: bool = false
@@ -14,12 +18,18 @@ var _drag_distance: float = 0.0
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_STOP
-	custom_minimum_size = Vector2(0, 260)
+	custom_minimum_size = Vector2(0, 230)
 	queue_redraw()
 
 
 func set_countries(value: Array) -> void:
 	_countries = value
+	queue_redraw()
+
+
+func set_armies(value: Array, selected_id: String) -> void:
+	_armies = value
+	selected_unit_id = selected_id
 	queue_redraw()
 
 
@@ -57,8 +67,9 @@ func _draw() -> void:
 		if polygon.size() < 3:
 			continue
 
+		var country_id := str(country.get("id", ""))
 		var fill := Color.from_string(str(country.get("color", "#71869a")), Color("#71869a"))
-		if str(country.get("id", "")) == selected_country_id:
+		if country_id == selected_country_id:
 			fill = fill.lightened(0.22)
 
 		var screen_polygon := _to_screen_polygon(polygon)
@@ -66,9 +77,9 @@ func _draw() -> void:
 		var border := screen_polygon.duplicate()
 		border.append(screen_polygon[0])
 		var border_color := Color("#e1e8ed")
-		if str(country.get("id", "")) == selected_country_id:
+		if country_id == selected_country_id:
 			border_color = Color("#ffe4a3")
-		draw_polyline(border, border_color, 1.5 if str(country.get("id", "")) == selected_country_id else 1.0, true)
+		draw_polyline(border, border_color, 1.5 if country_id == selected_country_id else 1.0, true)
 
 		if _zoom >= 0.78:
 			var label_point := Vector2.ZERO
@@ -90,6 +101,49 @@ func _draw() -> void:
 				font_size,
 				Color("#f2f4f6")
 			)
+
+	_draw_armies()
+
+
+func _draw_armies() -> void:
+	for unit in _armies:
+		if not unit is Dictionary:
+			continue
+
+		var unit_id := str(unit.get("id", ""))
+		var position: Vector2 = unit.get("position", Vector2.ZERO)
+		var point := _map_to_screen(position)
+		var country_id := str(unit.get("country_id", ""))
+		var country_color := Color("#d8e1e8")
+
+		for country in _countries:
+			if str(country.get("id", "")) == country_id:
+				country_color = Color.from_string(str(country.get("color", "#d8e1e8")), Color("#d8e1e8"))
+				break
+
+		if bool(unit.get("moving", false)):
+			var target: Vector2 = unit.get("target", position)
+			draw_line(point, _map_to_screen(target), Color("#f0d18a", 0.78), 2.0, true)
+			draw_circle(_map_to_screen(target), 7.0, Color(0.94, 0.79, 0.48, 0.18))
+			draw_arc(_map_to_screen(target), 7.0, 0.0, TAU, 24, Color("#f0d18a"), 1.4, true)
+
+		if unit_id == selected_unit_id:
+			draw_circle(point, 19.0, Color(0.96, 0.83, 0.55, 0.24))
+			draw_arc(point, 19.0, 0.0, TAU, 32, Color("#ffdf9a"), 2.0, true)
+
+		draw_circle(point, 13.0, Color("#0a111b"))
+		draw_circle(point, 10.0, country_color)
+		draw_arc(point, 10.0, 0.0, TAU, 24, Color("#f0f3f5"), 1.2, true)
+
+		var unit_type := str(unit.get("type", "infantry"))
+		var symbol := "T" if unit_type == "armor" else "I"
+		draw_string(ThemeDB.fallback_font, point + Vector2(-4.0, 4.0), symbol, HORIZONTAL_ALIGNMENT_LEFT, 10.0, 10, Color("#14202c"))
+
+		if _zoom >= 0.78:
+			var label := str(unit.get("short", unit.get("name", "")))
+			var label_rect := Rect2(point + Vector2(12.0, -9.0), Vector2(48.0, 18.0))
+			draw_rect(label_rect, Color(0.04, 0.08, 0.13, 0.88))
+			draw_string(ThemeDB.fallback_font, label_rect.position + Vector2(3.0, 13.0), label, HORIZONTAL_ALIGNMENT_LEFT, 44.0, 10, Color("#f0f3f6"))
 
 
 func _draw_landmasses() -> void:
@@ -166,7 +220,7 @@ func _gui_input(event: InputEvent) -> void:
 			else:
 				_dragging = false
 				if _drag_distance < 8.0:
-					_select_country_at(event.position)
+					_handle_map_tap(event.position)
 			accept_event()
 
 	elif event is InputEventMouseMotion and _dragging:
@@ -181,7 +235,7 @@ func _gui_input(event: InputEvent) -> void:
 		else:
 			_dragging = false
 			if _drag_distance < 10.0:
-				_select_country_at(event.position)
+				_handle_map_tap(event.position)
 		accept_event()
 
 	elif event is InputEventScreenDrag:
@@ -202,8 +256,20 @@ func _pan(screen_delta: Vector2) -> void:
 	queue_redraw()
 
 
-func _select_country_at(screen_point: Vector2) -> void:
+func _handle_map_tap(screen_point: Vector2) -> void:
 	var map_point := _screen_to_map(screen_point)
+
+	for index in range(_armies.size() - 1, -1, -1):
+		var unit: Dictionary = _armies[index]
+		var unit_position: Vector2 = unit.get("position", Vector2.ZERO)
+		if _map_to_screen(unit_position).distance_to(screen_point) <= 21.0:
+			unit_selected.emit(str(unit.get("id", "")))
+			return
+
+	if not selected_unit_id.is_empty():
+		map_tapped.emit(map_point)
+		return
+
 	for index in range(_countries.size() - 1, -1, -1):
 		var country: Dictionary = _countries[index]
 		var polygon := _polygon_from_data(country.get("polygon", []))
@@ -213,4 +279,6 @@ func _select_country_at(screen_point: Vector2) -> void:
 				selected_country_id = country_id
 				country_selected.emit(country_id)
 				queue_redraw()
-			return
+				return
+
+	map_tapped.emit(map_point)
