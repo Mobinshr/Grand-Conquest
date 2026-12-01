@@ -25,3 +25,5 @@ The Sentry addon is fetched from the official 2.5.1 release during CI; it is not
 ## Limitations
 
 Performance data is captured only after consent and is aggregated at intervals; it is not a continuous screen recording. Testing on physical Android devices remains necessary.
+
+CI note: The project tracks the minimal Godot global script class registry so clean GitHub runners can resolve `ProjectMainLoop` without opening the editor.
