@@ -2,6 +2,7 @@ extends SceneTree
 
 const ArmyManager = preload("res://scripts/army_manager.gd")
 const CombatManager = preload("res://scripts/combat_manager.gd")
+const MainScript = preload("res://scripts/main.gd")
 
 
 func _initialize() -> void:
@@ -9,6 +10,7 @@ func _initialize() -> void:
 
 
 func _run_tests() -> void:
+	assert(MainScript != null, "Main scene script must compile without parse errors.")
 	var country_file := FileAccess.open("res://data/countries.json", FileAccess.READ)
 	assert(country_file != null, "Country data file must exist.")
 	var country_data = JSON.parse_string(country_file.get_as_text())
