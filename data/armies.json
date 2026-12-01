@@ -9,8 +9,8 @@
       "type": "armor",
       "strength": 14500,
       "position": [
-        533,
-        188
+        501,
+        180
       ],
       "speed": 26
     },
@@ -22,7 +22,7 @@
       "type": "infantry",
       "strength": 12000,
       "position": [
-        523,
+        512,
         207
       ],
       "speed": 17
@@ -35,8 +35,8 @@
       "type": "infantry",
       "strength": 11000,
       "position": [
-        568,
-        193
+        560,
+        197
       ],
       "speed": 17
     },
@@ -49,7 +49,7 @@
       "strength": 9000,
       "position": [
         558,
-        210
+        205
       ],
       "speed": 17
     },
