@@ -3,9 +3,11 @@ config_version=5
 
 [application]
 config/name="Grand Conquest"
+config/description="A 2D World War II grand strategy prototype."
 run/main_scene="res://scenes/main.tscn"
 
 [display]
+window/handheld/orientation="landscape"
 window/size/viewport_width=1280
 window/size/viewport_height=720
 window/stretch/mode="canvas_items"
