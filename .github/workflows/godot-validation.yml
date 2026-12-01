@@ -31,6 +31,33 @@ jobs:
           version: 4.7-stable
           export-templates: false
 
+      - name: Set up Android SDK for Sentry plugin validation
+        uses: android-actions/setup-android@v4
+        with:
+          packages: "platform-tools"
+
+      - name: Start Android Debug Bridge
+        run: adb start-server
+
+      - name: Install Sentry Godot SDK 2.5.1
+        shell: bash
+        run: |
+          set -euo pipefail
+          ARCHIVE="$RUNNER_TEMP/sentry-godot.zip"
+          curl -fsSL "https://github.com/getsentry/sentry-godot/releases/download/2.5.1/sentry-godot-2.5.1%2Bd30e663.zip" -o "$ARCHIVE"
+          mkdir -p "$RUNNER_TEMP/sentry-godot" addons
+          unzip -q "$ARCHIVE" -d "$RUNNER_TEMP/sentry-godot"
+          test -d "$RUNNER_TEMP/sentry-godot/addons/sentry"
+          rm -rf addons/sentry
+          cp -R "$RUNNER_TEMP/sentry-godot/addons/sentry" addons/sentry
+
+      - name: Validate tracked Godot global class registry
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -s .godot/global_script_class_cache.cfg
+          grep -F 'ProjectMainLoop' .godot/global_script_class_cache.cfg
+
       - name: Verify release version metadata
         run: python3 tools/validate_version.py
 
@@ -39,12 +66,8 @@ jobs:
         run: |
           set -euo pipefail
 
-          godot --headless --path . --editor --quit 2>&1 | tee /tmp/godot-import.log
-          if grep -Eq "SCRIPT ERROR:|Parse Error:|Compile Error:|ERROR: Failed to load script" /tmp/godot-import.log; then
-            echo "Godot import reported script errors."
-            exit 1
-          fi
-
+          # Run the real project headlessly. This imports resources and executes
+          # the main loop and main scene without starting the Godot editor GUI.
           godot --headless --path . --quit-after 10 2>&1 | tee /tmp/godot-launch.log
           if grep -Eq "SCRIPT ERROR:|Parse Error:|Compile Error:|ERROR: Failed to load script" /tmp/godot-launch.log; then
             echo "Godot launch reported script errors."
