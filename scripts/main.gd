@@ -11,7 +11,7 @@ const MONTH_NAMES: Array[String] = [
     "ژوئیه", "اوت", "سپتامبر", "اکتبر", "نوامبر", "دسامبر"
 ]
 
-const VERSION_TEXT := "۰.۵.۰"
+const VERSION_TEXT := "۰.۶.۰"
 
 var _countries: Array = []
 var _country_by_id: Dictionary = {}
@@ -76,24 +76,60 @@ func _process(delta: float) -> void:
 
 
 func _load_country_data() -> void:
-    var file := FileAccess.open("res://data/countries.json", FileAccess.READ)
-    if file == null:
+    var seed_file := FileAccess.open("res://data/countries.json", FileAccess.READ)
+    if seed_file == null:
         push_error("Could not open data/countries.json")
         return
 
-    var parsed = JSON.parse_string(file.get_as_text())
-    if not parsed is Dictionary:
-        push_error("Country data JSON is invalid.")
+    var seed_parsed = JSON.parse_string(seed_file.get_as_text())
+    if not seed_parsed is Dictionary:
+        push_error("Country seed data JSON is invalid.")
         return
 
-    _countries = parsed.get("countries", [])
+    var seed_by_id: Dictionary = {}
+    for seed_country in seed_parsed.get("countries", []):
+        if seed_country is Dictionary:
+            seed_by_id[str(seed_country.get("id", ""))] = seed_country
+
+    var historical_file := FileAccess.open("res://data/world_1939.json", FileAccess.READ)
+    if historical_file == null:
+        push_error("Historical map is missing. Run tools/build_historical_map.py before launching.")
+        _countries = seed_parsed.get("countries", [])
+    else:
+        var historical_data = JSON.parse_string(historical_file.get_as_text())
+        if not historical_data is Dictionary or not historical_data.has("countries"):
+            push_error("Historical map JSON is invalid.")
+            _countries = seed_parsed.get("countries", [])
+        else:
+            _countries.clear()
+            _country_by_id.clear()
+            for source_country in historical_data.get("countries", []):
+                if not source_country is Dictionary:
+                    continue
+                var country: Dictionary = source_country.duplicate(true)
+                var country_id := str(country.get("id", ""))
+                var seed: Dictionary = seed_by_id.get(country_id, {})
+                country["name"] = str(seed.get("name", country.get("name", country_id)))
+                country["short"] = str(seed.get("short", country.get("short", country["name"])))
+                country["capital"] = str(seed.get("capital", country.get("capital", "")))
+                if seed.has("color"):
+                    country["color"] = str(seed["color"])
+                _countries.append(country)
+                _country_by_id[country_id] = country
+
+            # Keep key scenario actors even if a source alias changes later.
+            for country_id in ["GER", "POL", "GBR", "FRA", "SOV"]:
+                if _country_by_id.has(country_id):
+                    continue
+                if seed_by_id.has(country_id):
+                    var fallback: Dictionary = seed_by_id[country_id].duplicate(true)
+                    fallback["polygons"] = []
+                    _countries.append(fallback)
+                    _country_by_id[country_id] = fallback
+
+    _country_by_id.clear()
     for country in _countries:
         _country_by_id[str(country.get("id", ""))] = country
-
-
-# ---------------------------------------------------------------------------
-# Interface: map-first layout. The map receives almost all available height.
-# ---------------------------------------------------------------------------
 
 func _build_interface() -> void:
     var background := ColorRect.new()
@@ -338,7 +374,7 @@ func _build_status(parent: VBoxContainer) -> void:
     parent.add_child(row)
 
     var status := _make_label(
-        "نسخهٔ " + VERSION_TEXT + "  •  نمونهٔ آزمایشی؛ نقشه و استان‌ها هنوز شماتیک هستند",
+        "نسخهٔ " + VERSION_TEXT + "  •  نقشهٔ تاریخی جهان؛ مناطق عملیاتی اروپا آزمایشی هستند",
         8,
         Color("#71869a")
     )
