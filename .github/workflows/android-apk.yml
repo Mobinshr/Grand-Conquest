@@ -67,21 +67,17 @@ jobs:
           export/android/java_sdk_path = "$JAVA_HOME"
           EOF
 
-      - name: Create temporary debug signing key
+      - name: Restore permanent Mobin Apps signing key
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
         shell: bash
         run: |
-          keytool -genkeypair -v \
-            -keystore "$RUNNER_TEMP/grand-conquest-debug.keystore" \
-            -storepass android \
-            -alias androiddebugkey \
-            -keypass android \
-            -keyalg RSA \
-            -keysize 2048 \
-            -validity 10000 \
-            -dname "CN=Android Debug,O=Android,C=US"
-          echo "GODOT_ANDROID_KEYSTORE_DEBUG_PATH=$RUNNER_TEMP/grand-conquest-debug.keystore" >> "$GITHUB_ENV"
-          echo "GODOT_ANDROID_KEYSTORE_DEBUG_USER=androiddebugkey" >> "$GITHUB_ENV"
-          echo "GODOT_ANDROID_KEYSTORE_DEBUG_PASSWORD=android" >> "$GITHUB_ENV"
+          set -euo pipefail
+          test -n "$ANDROID_KEYSTORE_BASE64" || { echo "::error::Missing ANDROID_KEYSTORE_BASE64 repository secret"; exit 1; }
+          printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/mobin-apps-release.jks"
+          test -s "$RUNNER_TEMP/mobin-apps-release.jks"
+          echo "ANDROID_KEYSTORE_PATH=$RUNNER_TEMP/mobin-apps-release.jks" >> "$GITHUB_ENV"
+
 
       - name: Set up Python 3.12
         uses: actions/setup-python@v5
@@ -110,11 +106,41 @@ jobs:
           godot --headless --path . --export-debug "Android" build/Grand-Conquest-0.6.0.apk
           test -s build/Grand-Conquest-0.6.0.apk
 
-      - name: Verify APK signature and package
+      - name: Sign APK with permanent Mobin Apps key (V1 + V2 + V3)
+        env:
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         shell: bash
         run: |
-          "$ANDROID_HOME/build-tools/35.0.1/apksigner" verify --verbose build/Grand-Conquest-0.6.0.apk
-          "$ANDROID_HOME/build-tools/35.0.1/aapt" dump badging build/Grand-Conquest-0.6.0.apk | head -n 8
+          set -euo pipefail
+          test -n "$ANDROID_KEYSTORE_PASSWORD"
+          test -n "$ANDROID_KEY_ALIAS"
+          test -n "$ANDROID_KEY_PASSWORD"
+          "$ANDROID_HOME/build-tools/35.0.1/apksigner" sign \
+            --ks "$ANDROID_KEYSTORE_PATH" \
+            --ks-key-alias "$ANDROID_KEY_ALIAS" \
+            --ks-pass env:ANDROID_KEYSTORE_PASSWORD \
+            --key-pass env:ANDROID_KEY_PASSWORD \
+            --min-sdk-version 23 \
+            --v1-signing-enabled true \
+            --v2-signing-enabled true \
+            --v3-signing-enabled true \
+            --out "$RUNNER_TEMP/grand-conquest-signed.apk" \
+            build/Grand-Conquest-0.6.0.apk
+          mv "$RUNNER_TEMP/grand-conquest-signed.apk" build/Grand-Conquest-0.6.0.apk
+
+      - name: Verify permanent certificate, V1/V2/V3 and package identity
+        shell: bash
+        run: |
+          set -euo pipefail
+          APK="build/Grand-Conquest-0.6.0.apk"
+          VERIFY_OUTPUT="$("$ANDROID_HOME/build-tools/35.0.1/apksigner" verify --verbose --print-certs --min-sdk-version 23 "$APK" 2>&1)"
+          echo "$VERIFY_OUTPUT"
+          grep -F "Verified using v1 scheme (JAR signing): true" <<< "$VERIFY_OUTPUT"
+          grep -F "Verified using v2 scheme (APK Signature Scheme v2): true" <<< "$VERIFY_OUTPUT"
+          grep -F "Verified using v3 scheme (APK Signature Scheme v3): true" <<< "$VERIFY_OUTPUT"
+          "$ANDROID_HOME/build-tools/35.0.1/aapt" dump badging "$APK" | grep -F "package: name='com.mobinshr.grandconquest' versionCode='6' versionName='0.6.0'"
 
       - name: Upload APK workflow artifact
         uses: actions/upload-artifact@v4
@@ -136,7 +162,7 @@ jobs:
           body: |
             Grand Conquest 0.6.0 - Android ARM64 test build.
 
-            This is a debug-signed prototype APK. Province borders and unit data are schematic gameplay placeholders, not a historically verified 1939 map.
+            This APK is signed with the permanent Mobin Apps release certificate (V1/V2/V3). Province borders and unit data are schematic gameplay placeholders, not a historically verified 1939 map.
           files: build/Grand-Conquest-0.6.0.apk
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
