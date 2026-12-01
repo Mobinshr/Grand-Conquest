@@ -31,6 +31,9 @@ jobs:
           version: 4.7-stable
           export-templates: false
 
+      - name: Verify release version metadata
+        run: python3 tools/validate_version.py
+
       - name: Import, launch and run gameplay assertions
         shell: bash
         run: |
