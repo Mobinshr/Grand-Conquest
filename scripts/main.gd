@@ -4,6 +4,7 @@ const WorldMap = preload("res://scripts/world_map.gd")
 const GameClock = preload("res://scripts/game_clock.gd")
 const ArmyManager = preload("res://scripts/army_manager.gd")
 const CombatManager = preload("res://scripts/combat_manager.gd")
+const ProvinceManager = preload("res://scripts/province_manager.gd")
 
 const MONTH_NAMES: Array[String] = [
 	"", "ژانویه", "فوریه", "مارس", "آوریل", "مه", "ژوئن",
@@ -16,11 +17,14 @@ var _selected_country_id: String = "GER"
 var _clock
 var _army_manager
 var _combat_manager
+var _province_manager
 var _world_map
 var _date_label: Label
 var _speed_label: Label
 var _country_name_label: Label
 var _capital_label: Label
+var _province_name_label: Label
+var _province_control_label: Label
 var _army_name_label: Label
 var _army_details_label: Label
 var _command_label: Label
@@ -34,6 +38,9 @@ func _ready() -> void:
 	_clock = GameClock.new()
 	_army_manager = ArmyManager.new()
 	_combat_manager = CombatManager.new(_countries, _army_manager.armies)
+	_province_manager = ProvinceManager.new(_countries, _army_manager.armies, Callable(_combat_manager, "is_at_war"))
+	_province_manager.provinces_changed.connect(_on_provinces_changed)
+	_province_manager.province_captured.connect(_on_province_captured)
 	_clock.date_changed.connect(_on_date_changed)
 	_clock.date_changed.connect(_combat_manager.advance_day)
 	_army_manager.armies_changed.connect(_on_armies_changed)
@@ -50,6 +57,7 @@ func _process(delta: float) -> void:
 	var game_delta := delta * float(_clock.speed)
 	_army_manager.tick(game_delta)
 	_combat_manager.check_for_battles()
+	_province_manager.check_captures()
 	_combat_manager.check_conquests()
 
 
@@ -91,6 +99,7 @@ func _build_interface() -> void:
 	_build_header(layout)
 	_build_map(layout)
 	_build_country_info(layout)
+	_build_province_info(layout)
 	_build_army_panel(layout)
 	_build_country_strip(layout)
 	_build_status(layout)
@@ -152,10 +161,12 @@ func _build_map(parent: VBoxContainer) -> void:
 	_world_map.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_world_map.set_countries(_countries)
 	_world_map.set_country_controllers(_combat_manager.get_country_controllers())
+	_world_map.set_provinces(_province_manager.provinces, _province_manager.get_controllers(), _province_manager.get_frontlines())
 	_world_map.set_armies(_army_manager.armies, _army_manager.selected_id)
 	_world_map.country_selected.connect(_select_country)
 	_world_map.unit_selected.connect(_on_unit_selected)
 	_world_map.map_tapped.connect(_on_map_tapped)
+	_world_map.province_selected.connect(_on_province_selected)
 	map_frame.add_child(_world_map)
 
 
@@ -183,6 +194,21 @@ func _build_country_info(parent: VBoxContainer) -> void:
 	capital_box.add_child(_make_label("پایتخت", 10, Color("#94a9bb")))
 	_capital_label = _make_label("—", 14, Color("#d3dfeb"))
 	capital_box.add_child(_capital_label)
+
+
+func _build_province_info(parent: VBoxContainer) -> void:
+	var panel := _make_panel(Color("#152538"), Color("#52677b"))
+	panel.custom_minimum_size = Vector2(0, 46)
+	parent.add_child(panel)
+
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", 0)
+	panel.add_child(box)
+
+	_province_name_label = _make_label("استان انتخاب‌شده: —", 13, Color("#dce8f1"))
+	box.add_child(_province_name_label)
+	_province_control_label = _make_label("کنترل: —", 10, Color("#a5bacb"))
+	box.add_child(_province_control_label)
 
 
 func _build_army_panel(parent: VBoxContainer) -> void:
@@ -264,7 +290,7 @@ func _build_status(parent: VBoxContainer) -> void:
 	row.add_theme_constant_override("separation", 8)
 	parent.add_child(row)
 
-	var status := _make_label("نسخهٔ نمونه ۰.۳.۰  •  نبرد و تصرف سرزمین آزمایشی است", 10, Color("#8499ac"))
+	var status := _make_label("نسخهٔ نمونه ۰.۴.۰  •  استان‌ها و جبهه‌ها آزمایشی هستند", 10, Color("#8499ac"))
 	status.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.add_child(status)
 	row.add_child(_make_label("MOBINSHR", 10, Color("#71879b")))
@@ -348,6 +374,34 @@ func _update_army_panel() -> void:
 		_command_label.text = "یگان درگیر نبرد است؛ نتیجه در گذر روزهای بازی مشخص می‌شود."
 	elif bool(unit.get("moving", false)):
 		_command_label.text = "یگان در مسیر مستقیم به مقصد تعیین‌شده حرکت می‌کند."
+
+
+func _on_province_selected(province_id: String) -> void:
+	var province: Dictionary = _province_manager.get_province(province_id)
+	if province.is_empty():
+		return
+
+	var owner_id := str(province.get("country_id", ""))
+	var controller_id := _province_manager.get_controller(province_id)
+	var controller_name := str(_country_by_id.get(controller_id, {}).get("name", controller_id))
+	_province_name_label.text = "استان انتخاب‌شده: %s" % str(province.get("name", province_id))
+	_province_control_label.text = "کنترل‌کننده: %s" % controller_name
+	_world_map.set_selected_province(province_id)
+	_select_country(owner_id)
+
+
+func _on_provinces_changed(provinces: Array, controllers: Dictionary) -> void:
+	if is_instance_valid(_world_map):
+		_world_map.set_provinces(provinces, controllers, _province_manager.get_frontlines())
+	if not _province_manager.is_capital_captured("POL"):
+		_province_control_label.text = "جبههٔ فعال: آلمان – لهستان"
+
+
+func _on_province_captured(province_id: String, province_name: String, controller_id: String) -> void:
+	var controller_name := str(_country_by_id.get(controller_id, {}).get("name", controller_id))
+	_battle_log_label.text = "استان %s به کنترل %s درآمد." % [province_name, controller_name]
+	_on_province_selected(province_id)
+	_on_provinces_changed(_province_manager.provinces, _province_manager.get_controllers())
 
 
 func _on_combat_event(message: String) -> void:
