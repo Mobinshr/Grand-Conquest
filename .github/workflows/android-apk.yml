@@ -37,8 +37,8 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          VERSION_NAME=$(sed -n 's/^config\/version="\\([^"]*\\)"$/\\1/p' project.godot)
-          VERSION_CODE=$(sed -n 's/^version\/code=\\([0-9][0-9]*\\)$/\\1/p' export_presets.cfg | head -n1)
+          VERSION_NAME=$(sed -n 's/^config\/version="\([^"]*\)"$/\1/p' project.godot)
+          VERSION_CODE=$(sed -n 's/^version\/code=\([0-9][0-9]*\)$/\1/p' export_presets.cfg | head -n1)
           test -n "$VERSION_NAME"
           test -n "$VERSION_CODE"
           echo "name=$VERSION_NAME" >> "$GITHUB_OUTPUT"
