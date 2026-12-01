@@ -68,6 +68,10 @@ func get_country_controller(country_id: String) -> String:
 	return str(_controllers.get(country_id, country_id))
 
 
+func check_for_battles() -> void:
+	_start_nearby_battles()
+
+
 func advance_day(_day: int, _month: int, _year: int) -> void:
 	_day_counter += 1
 	_start_nearby_battles()
