@@ -1,0 +1,10 @@
+.godot/
+.import/
+.export/
+*.tmp
+*.log
+.DS_Store
+Thumbs.db
+android/.gradle/
+android/build/
+android/.cxx/
