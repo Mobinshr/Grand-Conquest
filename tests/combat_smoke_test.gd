@@ -7,92 +7,119 @@ const ProvinceManager = preload("res://scripts/province_manager.gd")
 
 
 func _initialize() -> void:
-	call_deferred("_run_tests")
+    call_deferred("_run_tests")
 
 
 func _run_tests() -> void:
-	assert(MainScript != null, "Main scene script must compile without parse errors.")
-	var country_file := FileAccess.open("res://data/countries.json", FileAccess.READ)
-	assert(country_file != null, "Country data file must exist.")
-	var country_data = JSON.parse_string(country_file.get_as_text())
-	assert(country_data is Dictionary, "Country data must be valid JSON.")
+    assert(MainScript != null, "Main scene script must compile without parse errors.")
 
-	var army_manager = ArmyManager.new()
-	var armies: Array = army_manager.armies
-	var german_armor := _find_unit(armies, "GER-ARM-1")
-	var polish_defender := _find_unit(armies, "POL-INF-1")
-	var polish_reserve := _find_unit(armies, "POL-INF-2")
-	assert(not german_armor.is_empty(), "German armor test unit must exist.")
-	assert(not polish_defender.is_empty(), "Polish defender test unit must exist.")
-	assert(not polish_reserve.is_empty(), "Polish reserve test unit must exist.")
+    var country_file := FileAccess.open("res://data/countries.json", FileAccess.READ)
+    assert(country_file != null, "Country seed data file must exist.")
+    var country_data = JSON.parse_string(country_file.get_as_text())
+    assert(country_data is Dictionary, "Country seed data must be valid JSON.")
 
-	german_armor["position"] = Vector2(540.0, 190.0)
-	polish_defender["position"] = Vector2(550.0, 190.0)
+    var historical_file := FileAccess.open("res://data/world_1939.json", FileAccess.READ)
+    assert(historical_file != null, "The dated historical world map must be generated before tests.")
+    var historical_data = JSON.parse_string(historical_file.get_as_text())
+    assert(historical_data is Dictionary, "Historical map output must be valid JSON.")
+    assert(str(historical_data.get("scenario_date", "")) == "1939-09-01", "The map must match the scenario start date.")
+    var historical_countries: Array = historical_data.get("countries", [])
+    assert(historical_countries.size() >= 40, "The historical map must contain global country data.")
 
-	var combat_manager = CombatManager.new(country_data.get("countries", []), armies)
-	var province_file := FileAccess.open("res://data/provinces.json", FileAccess.READ)
-	assert(province_file != null, "Province data file must exist.")
-	var province_data = JSON.parse_string(province_file.get_as_text())
-	assert(province_data is Dictionary, "Province data must be valid JSON.")
-	var province_manager = ProvinceManager.new(
-		country_data.get("countries", []),
-		armies,
-		Callable(combat_manager, "is_at_war")
-	)
-	assert(province_manager.provinces.size() >= 7, "The central European theatre must contain at least seven provinces.")
-	assert(province_manager.get_frontlines().size() >= 2, "Germany and Poland must have a visible frontline.")
-	assert(combat_manager.is_at_war("GER", "POL"), "Germany and Poland must be at war in the starting scenario.")
-	combat_manager.check_for_battles()
-	assert(bool(german_armor.get("in_battle", false)), "Nearby enemy units must enter battle.")
-	assert(bool(polish_defender.get("in_battle", false)), "Both units must be locked in battle.")
+    var historical_germany := _find_country(historical_countries, "GER")
+    var historical_poland := _find_country(historical_countries, "POL")
+    assert(not historical_germany.is_empty(), "Germany must exist in the 1939 map.")
+    assert(not historical_poland.is_empty(), "Poland must exist in the 1939 map.")
+    assert(historical_germany.get("polygons", []).size() > 0, "Germany must have historical boundary geometry.")
+    assert(historical_poland.get("polygons", []).size() > 0, "Poland must have historical boundary geometry.")
+    assert(historical_germany.get("capital_position", []).size() == 2, "Berlin must have a projected map position.")
+    assert(historical_poland.get("capital_position", []).size() == 2, "Warsaw must have a projected map position.")
 
-	var days := 0
-	while not bool(polish_defender.get("destroyed", false)) and days < 30:
-		combat_manager.advance_day(1, 9, 1939)
-		days += 1
+    var army_manager = ArmyManager.new()
+    var armies: Array = army_manager.armies
+    var german_armor := _find_unit(armies, "GER-ARM-1")
+    var polish_defender := _find_unit(armies, "POL-INF-1")
+    var polish_reserve := _find_unit(armies, "POL-INF-2")
+    assert(not german_armor.is_empty(), "German armor test unit must exist.")
+    assert(not polish_defender.is_empty(), "Polish defender test unit must exist.")
+    assert(not polish_reserve.is_empty(), "Polish reserve test unit must exist.")
 
-	assert(bool(polish_defender.get("destroyed", false)), "The weaker Polish defender should be defeated after repeated combat rounds.")
-	assert(not bool(german_armor.get("destroyed", false)), "The stronger German armor should survive this test battle.")
+    german_armor["position"] = Vector2(545.0, 165.0)
+    polish_defender["position"] = Vector2(555.0, 165.0)
 
-	polish_reserve["destroyed"] = true
-	polish_reserve["strength"] = 0
-	german_armor["position"] = Vector2(551.0, 190.0)
-	combat_manager.check_conquests()
-	assert(combat_manager.get_country_controller("POL") == "GER", "Reaching Warsaw after all Polish defenders are gone must capture Poland.")
+    var combat_manager = CombatManager.new(historical_countries, armies)
+    var province_file := FileAccess.open("res://data/provinces.json", FileAccess.READ)
+    assert(province_file != null, "Province data file must exist.")
+    var province_data = JSON.parse_string(province_file.get_as_text())
+    assert(province_data is Dictionary, "Province data must be valid JSON.")
+    var province_manager = ProvinceManager.new(
+        historical_countries,
+        armies,
+        Callable(combat_manager, "is_at_war")
+    )
+    assert(province_manager.provinces.size() >= 7, "The central European theatre must contain at least seven operational areas.")
+    assert(province_manager.get_frontlines().size() >= 2, "Germany and Poland must have a visible frontline.")
+    assert(combat_manager.is_at_war("GER", "POL"), "Germany and Poland must be at war on 1 September 1939.")
 
-	# Test regional capture independently from full-country conquest.
-	german_armor["destroyed"] = false
-	german_armor["strength"] = 14500
-	german_armor["position"] = Vector2(540.0, 177.0)
-	polish_defender["destroyed"] = false
-	polish_defender["strength"] = 11000
-	polish_defender["position"] = Vector2(560.0, 197.0)
-	polish_reserve["destroyed"] = false
-	polish_reserve["strength"] = 9000
-	polish_reserve["position"] = Vector2(558.0, 205.0)
-	var province_combat = CombatManager.new(country_data.get("countries", []), armies)
-	var province_manager_test = ProvinceManager.new(
-		country_data.get("countries", []),
-		armies,
-		Callable(province_combat, "is_at_war")
-	)
-	province_manager_test.check_captures()
-	assert(province_manager_test.get_controller("POL-WEST") == "GER", "An undefended border province should be captured when entered.")
+    combat_manager.check_for_battles()
+    assert(bool(german_armor.get("in_battle", false)), "Nearby enemy units must enter battle.")
+    assert(bool(polish_defender.get("in_battle", false)), "Both units must be locked in battle.")
 
-	polish_defender["destroyed"] = true
-	polish_defender["strength"] = 0
-	polish_reserve["destroyed"] = true
-	polish_reserve["strength"] = 0
-	german_armor["position"] = Vector2(560.0, 197.0)
-	province_manager_test.check_captures()
-	assert(province_manager_test.is_capital_captured("POL"), "Entering Warsaw after all defenders are gone should capture the capital province.")
+    var days := 0
+    while not bool(polish_defender.get("destroyed", false)) and days < 30:
+        combat_manager.advance_day(1, 9, 1939)
+        days += 1
 
-	print("Gameplay smoke tests passed: combat, casualties, province capture, frontline and capital province.")
-	quit(0)
+    assert(bool(polish_defender.get("destroyed", false)), "The weaker Polish defender should be defeated after repeated combat rounds.")
+    assert(not bool(german_armor.get("destroyed", false)), "The stronger German armor should survive this test battle.")
+
+    polish_reserve["destroyed"] = true
+    polish_reserve["strength"] = 0
+    german_armor["position"] = Vector2(558.37, 164.64)
+    combat_manager.check_conquests()
+    assert(combat_manager.get_country_controller("POL") == "GER", "Reaching Warsaw after all Polish defenders are gone must capture Poland.")
+
+    # Test operational-area capture independently from full-country conquest.
+    german_armor["destroyed"] = false
+    german_armor["strength"] = 14500
+    german_armor["position"] = Vector2(545.0, 165.0)
+    polish_defender["destroyed"] = false
+    polish_defender["strength"] = 11000
+    polish_defender["position"] = Vector2(559.0, 165.0)
+    polish_reserve["destroyed"] = false
+    polish_reserve["strength"] = 9000
+    polish_reserve["position"] = Vector2(550.5, 176.0)
+
+    var province_combat = CombatManager.new(historical_countries, armies)
+    var province_manager_test = ProvinceManager.new(
+        historical_countries,
+        armies,
+        Callable(province_combat, "is_at_war")
+    )
+    province_manager_test.check_captures()
+    assert(province_manager_test.get_controller("POL-WEST") == "GER", "An undefended border operational area should be captured when entered.")
+
+    polish_defender["destroyed"] = true
+    polish_defender["strength"] = 0
+    polish_reserve["destroyed"] = true
+    polish_reserve["strength"] = 0
+    german_armor["position"] = Vector2(559.0, 166.0)
+    province_manager_test.check_captures()
+    assert(province_manager_test.is_capital_captured("POL"), "Entering the Warsaw operational area after all defenders are gone should capture the capital area.")
+
+    print("Gameplay smoke tests passed: CShapes 1939 map, combat, casualties, operational-area capture, frontline and capital area.")
+    quit(0)
 
 
 func _find_unit(armies: Array, unit_id: String) -> Dictionary:
-	for unit in armies:
-		if str(unit.get("id", "")) == unit_id:
-			return unit
-	return {}
+    for unit in armies:
+        if str(unit.get("id", "")) == unit_id:
+            return unit
+    return {}
+
+
+func _find_country(countries: Array, country_id: String) -> Dictionary:
+    for country in countries:
+        if str(country.get("id", "")) == country_id:
+            return country
+    return {}
