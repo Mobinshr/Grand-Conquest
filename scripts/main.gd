@@ -60,6 +60,7 @@ func _ready() -> void:
     _combat_manager.country_captured.connect(_on_country_captured)
 
     _build_interface()
+    _setup_diagnostics()
     _on_date_changed(_clock.day, _clock.month, _clock.year)
     _select_country(_selected_country_id)
     _update_army_panel()
@@ -631,3 +632,44 @@ func _to_persian_digits(value: String) -> String:
     for index in range(10):
         result = result.replace(english_digits[index], persian_digits[index])
     return result
+
+
+# ---------------------------------------------------------------------------
+# Optional crash, FPS, and memory diagnostics (requires user consent)
+# ---------------------------------------------------------------------------
+
+func _setup_diagnostics() -> void:
+    var dsn := str(ProjectSettings.get_setting("sentry/options/dsn", ""))
+    if dsn.is_empty():
+        return
+
+    var config := ConfigFile.new()
+    config.load("user://diagnostics.cfg")
+    if bool(config.get_value("diagnostics", "consent", false)):
+        _initialize_diagnostics(dsn)
+        return
+
+    var dialog := ConfirmationDialog.new()
+    dialog.title = "بهبود Grand Conquest"
+    dialog.dialog_text = "با موافقت شما، خطاهای فنی، نرخ فریم و آمار کلی حافظه و سخت‌افزار برای بهبود بازی ارسال می‌شود. هیچ دادهٔ شخصی یا محتوای فایل ارسال نمی‌شود. این گزارش کاملاً اختیاری است."
+    dialog.ok_button_text = "موافقم"
+    dialog.get_cancel_button().text = "فعلاً نه"
+    dialog.confirmed.connect(func() -> void:
+        config.set_value("diagnostics", "consent", true)
+        config.save("user://diagnostics.cfg")
+        _initialize_diagnostics(dsn)
+    )
+    add_child(dialog)
+    dialog.popup_centered(Vector2i(520, 250))
+
+
+func _initialize_diagnostics(dsn: String) -> void:
+    SentrySDK.init(func(options: SentryOptions) -> void:
+        options.dsn = dsn
+        options.environment = "production"
+        options.release = "grand-conquest@" + str(ProjectSettings.get_setting("application/config/version", "0.0.0"))
+        options.traces_sample_rate = 0.10
+        options.auto_metrics = true
+        options.attach_scene_tree = false
+    )
+    SentrySDK.add_breadcrumb(SentryBreadcrumb.create("Player opted in to diagnostics"))

@@ -31,6 +31,18 @@ jobs:
           version: 4.7-stable
           export-templates: false
 
+      - name: Install Sentry Godot SDK 2.5.1
+        shell: bash
+        run: |
+          set -euo pipefail
+          ARCHIVE="$RUNNER_TEMP/sentry-godot.zip"
+          curl -fsSL "https://github.com/getsentry/sentry-godot/releases/download/2.5.1/sentry-godot-2.5.1%2Bd30e663.zip" -o "$ARCHIVE"
+          mkdir -p "$RUNNER_TEMP/sentry-godot" addons
+          unzip -q "$ARCHIVE" -d "$RUNNER_TEMP/sentry-godot"
+          test -d "$RUNNER_TEMP/sentry-godot/addons/sentry"
+          rm -rf addons/sentry
+          cp -R "$RUNNER_TEMP/sentry-godot/addons/sentry" addons/sentry
+
       - name: Verify release version metadata
         run: python3 tools/validate_version.py
 

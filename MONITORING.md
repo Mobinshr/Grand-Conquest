@@ -1,0 +1,22 @@
+# Crash, performance, and compatibility monitoring
+
+Grand Conquest uses the official Sentry Godot SDK (2.5.1) through an opt-in prompt.
+
+## Collected after the player agrees
+
+- GDScript/runtime errors and native crash reports.
+- Release and platform information.
+- Sampled tracing.
+- FPS/frame-time metrics and hardware, memory, and rendering metrics (automatic metrics enabled).
+
+The game stores the player's consent locally in `user://diagnostics.cfg`. Selecting **فعلاً نه** leaves monitoring off for that launch; the prompt can be answered later. Scene-tree attachments are disabled.
+
+## Enable reporting
+
+1. Create a Sentry project for Grand Conquest and copy its DSN.
+2. In GitHub, open **Settings → Secrets and variables → Actions** for this repository.
+3. Add repository secret `SENTRY_DSN`.
+4. Run **Android APK build** and install the new APK.
+5. Accept the in-game diagnostics prompt.
+
+The Sentry addon is fetched from the official 2.5.1 release during CI; it is not vendored into this repository. Android export uses Godot's Gradle build template, which is required by the Sentry Android integration.

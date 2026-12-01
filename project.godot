@@ -19,3 +19,12 @@ renderer/rendering_method="gl_compatibility"
 renderer/rendering_method.mobile="gl_compatibility"
 textures/default_filters/use_nearest_mipmap_filter=false
 environment/defaults/default_clear_color=Color(0.035, 0.055, 0.09, 1)
+
+
+[editor_plugins]
+enabled=PackedStringArray("res://addons/sentry/plugin.cfg")
+
+[sentry]
+options/auto_init=false
+options/auto_metrics=true
+options/dsn=""
