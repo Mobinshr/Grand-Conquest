@@ -10,13 +10,13 @@ Grand Conquest uses the official Sentry Godot SDK (2.5.1) through an opt-in prom
 - FPS and frame-time, rendering, video-memory, process-memory, object-count, and node-count metrics.
 - Android ANR detection (provided by the Sentry Android integration).
 
-The game stores the player's consent locally in `user://diagnostics.cfg`. Selecting **فعلاً نه** leaves monitoring off; the prompt can be answered later. Scene-tree attachments and default PII collection are disabled.
+The game stores the player's consent locally in `user://diagnostics.cfg`. Selecting **فعلاً نه** leaves monitoring off; the prompt can be answered later. Scene-tree attachments and default PII collection are disabled. Also enable **Prevent Storing of IP Addresses** in the Sentry project's Security & Privacy settings.
 
 ## Enable reporting
 
-1. Create a Sentry project for Grand Conquest and copy its DSN.
+1. Create a dedicated Sentry project named `Grand Conquest` in your Sentry organization and copy its DSN.
 2. In GitHub, open **Settings → Secrets and variables → Actions** for this repository.
-3. Add repository secret `SENTRY_DSN`.
+3. Add repository secret `SENTRY_DSN` with the Grand Conquest project's DSN.
 4. Run **Android APK build** and install the new APK.
 5. Accept the in-game diagnostics prompt.
 
