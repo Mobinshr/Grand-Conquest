@@ -208,12 +208,13 @@ def simplify(points: list[tuple[float, float]], tolerance: float) -> list[list[f
 
 
 def polygon_area(ring: list[list[float]]) -> float:
-    if len(ring) < 4:
+    if len(ring) < 3:
         return 0.0
     area = 0.0
-    for index in range(len(ring) - 1):
+    for index in range(len(ring)):
+        next_index = (index + 1) % len(ring)
         x1, y1 = ring[index]
-        x2, y2 = ring[index + 1]
+        x2, y2 = ring[next_index]
         area += x1 * y2 - x2 * y1
     return abs(area) * 0.5
 
@@ -479,8 +480,10 @@ def main() -> int:
         size_kb = OUTPUT_FILE.stat().st_size / 1024.0
         print(
             f"Built data/world_1939.json: {payload['country_count']} countries, "
-            f"{size_kb:.1f} KiB, valid on {args.date}."
+            f"{size_kb:.1f} KiB, boundary snapshot {payload['boundary_date']} "
+            f"for scenario {args.date}."
         )
+        print(payload["historical_note"])
         print("Resolved major countries:", ", ".join(
             c["source_name"] for c in payload["countries"] if c["id"] in MAJOR_IDS
         ))
