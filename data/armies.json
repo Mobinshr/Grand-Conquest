@@ -1,11 +1,83 @@
 {
   "note": "این یگان‌ها برای نمونه‌سازی گیم‌پلی هستند و ترتیب واقعی تاریخی نیروها را بازنمایی نمی‌کنند.",
   "armies": [
-    {"id":"GER-ARM-1","country_id":"GER","name":"گروه زرهی نمونه","short":"زرهی","type":"armor","strength":14500,"position":[533,188],"speed":26},
-    {"id":"GER-INF-1","country_id":"GER","name":"لشکر پیاده نمونه","short":"پیاده","type":"infantry","strength":12000,"position":[523,207],"speed":17},
-    {"id":"POL-INF-1","country_id":"POL","name":"لشکر دفاعی نمونه","short":"دفاعی","type":"infantry","strength":11000,"position":[562,190],"speed":17},
-    {"id":"POL-INF-2","country_id":"POL","name":"لشکر ذخیره نمونه","short":"ذخیره","type":"infantry","strength":9000,"position":[559,211],"speed":17},
-    {"id":"FRA-INF-1","country_id":"FRA","name":"یگان پیاده نمونه","short":"پیاده","type":"infantry","strength":13000,"position":[473,211],"speed":17},
-    {"id":"GBR-EXP-1","country_id":"GBR","name":"نیروی اعزامی نمونه","short":"اعزامی","type":"infantry","strength":10000,"position":[449,158],"speed":17}
+    {
+      "id": "GER-ARM-1",
+      "country_id": "GER",
+      "name": "گروه زرهی نمونه",
+      "short": "زرهی",
+      "type": "armor",
+      "strength": 14500,
+      "position": [
+        533,
+        188
+      ],
+      "speed": 26
+    },
+    {
+      "id": "GER-INF-1",
+      "country_id": "GER",
+      "name": "لشکر پیاده نمونه",
+      "short": "پیاده",
+      "type": "infantry",
+      "strength": 12000,
+      "position": [
+        523,
+        207
+      ],
+      "speed": 17
+    },
+    {
+      "id": "POL-INF-1",
+      "country_id": "POL",
+      "name": "لشکر دفاعی نمونه",
+      "short": "دفاعی",
+      "type": "infantry",
+      "strength": 11000,
+      "position": [
+        568,
+        193
+      ],
+      "speed": 17
+    },
+    {
+      "id": "POL-INF-2",
+      "country_id": "POL",
+      "name": "لشکر ذخیره نمونه",
+      "short": "ذخیره",
+      "type": "infantry",
+      "strength": 9000,
+      "position": [
+        568,
+        215
+      ],
+      "speed": 17
+    },
+    {
+      "id": "FRA-INF-1",
+      "country_id": "FRA",
+      "name": "یگان پیاده نمونه",
+      "short": "پیاده",
+      "type": "infantry",
+      "strength": 13000,
+      "position": [
+        473,
+        211
+      ],
+      "speed": 17
+    },
+    {
+      "id": "GBR-EXP-1",
+      "country_id": "GBR",
+      "name": "نیروی اعزامی نمونه",
+      "short": "اعزامی",
+      "type": "infantry",
+      "strength": 10000,
+      "position": [
+        449,
+        158
+      ],
+      "speed": 17
+    }
   ]
 }
