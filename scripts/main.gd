@@ -3,6 +3,7 @@ extends Control
 const WorldMap = preload("res://scripts/world_map.gd")
 const GameClock = preload("res://scripts/game_clock.gd")
 const ArmyManager = preload("res://scripts/army_manager.gd")
+const CombatManager = preload("res://scripts/combat_manager.gd")
 
 const MONTH_NAMES: Array[String] = [
 	"", "ژانویه", "فوریه", "مارس", "آوریل", "مه", "ژوئن",
@@ -14,6 +15,7 @@ var _country_by_id: Dictionary = {}
 var _selected_country_id: String = "GER"
 var _clock
 var _army_manager
+var _combat_manager
 var _world_map
 var _date_label: Label
 var _speed_label: Label
@@ -22,6 +24,7 @@ var _capital_label: Label
 var _army_name_label: Label
 var _army_details_label: Label
 var _command_label: Label
+var _battle_log_label: Label
 var _speed_buttons: Array[Button] = []
 
 
@@ -30,8 +33,12 @@ func _ready() -> void:
 	_load_country_data()
 	_clock = GameClock.new()
 	_army_manager = ArmyManager.new()
+	_combat_manager = CombatManager.new(_countries, _army_manager.armies)
 	_clock.date_changed.connect(_on_date_changed)
+	_clock.date_changed.connect(_combat_manager.advance_day)
 	_army_manager.armies_changed.connect(_on_armies_changed)
+	_combat_manager.combat_event.connect(_on_combat_event)
+	_combat_manager.country_captured.connect(_on_country_captured)
 	_build_interface()
 	_on_date_changed(_clock.day, _clock.month, _clock.year)
 	_select_country(_selected_country_id)
@@ -40,7 +47,9 @@ func _ready() -> void:
 
 func _process(delta: float) -> void:
 	_clock.tick(delta)
-	_army_manager.tick(delta)
+	var game_delta := delta * float(_clock.speed)
+	_army_manager.tick(game_delta)
+	_combat_manager.check_conquests()
 
 
 func _load_country_data() -> void:
@@ -141,6 +150,7 @@ func _build_map(parent: VBoxContainer) -> void:
 	_world_map.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_world_map.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_world_map.set_countries(_countries)
+	_world_map.set_country_controllers(_combat_manager.get_country_controllers())
 	_world_map.set_armies(_army_manager.armies, _army_manager.selected_id)
 	_world_map.country_selected.connect(_select_country)
 	_world_map.unit_selected.connect(_on_unit_selected)
@@ -176,7 +186,7 @@ func _build_country_info(parent: VBoxContainer) -> void:
 
 func _build_army_panel(parent: VBoxContainer) -> void:
 	var panel := _make_panel(Color("#1b2b3d"), Color("#826f4c"))
-	panel.custom_minimum_size = Vector2(0, 64)
+	panel.custom_minimum_size = Vector2(0, 78)
 	parent.add_child(panel)
 
 	var outer := VBoxContainer.new()
@@ -203,6 +213,9 @@ func _build_army_panel(parent: VBoxContainer) -> void:
 
 	_command_label = _make_label("پس از انتخاب یگان، روی مقصد دلخواه در نقشه بزنید.", 10, Color("#d6bd8b"))
 	outer.add_child(_command_label)
+	_battle_log_label = _make_label("وضعیت جنگ: آلمان و لهستان در جنگ هستند.", 10, Color("#e5a18e"))
+	_battle_log_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	outer.add_child(_battle_log_label)
 
 
 func _build_country_strip(parent: VBoxContainer) -> void:
@@ -250,7 +263,7 @@ func _build_status(parent: VBoxContainer) -> void:
 	row.add_theme_constant_override("separation", 8)
 	parent.add_child(row)
 
-	var status := _make_label("نسخهٔ نمونه ۰.۲.۰  •  یگان‌ها و حرکت آزمایشی هستند", 10, Color("#8499ac"))
+	var status := _make_label("نسخهٔ نمونه ۰.۳.۰  •  نبرد و تصرف سرزمین آزمایشی است", 10, Color("#8499ac"))
 	status.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.add_child(status)
 	row.add_child(_make_label("MOBINSHR", 10, Color("#71879b")))
@@ -278,12 +291,20 @@ func _on_unit_selected(unit_id: String) -> void:
 	var unit := _army_manager.get_selected_unit()
 	if not unit.is_empty():
 		_select_country(str(unit.get("country_id", "")))
-		_command_label.text = "یگان انتخاب شد؛ برای صدور فرمان، مقصد را روی نقشه لمس کنید."
+		if bool(unit.get("in_battle", false)):
+			_command_label.text = "این یگان در نبرد است؛ تا پایان درگیری حرکت نمی‌کند."
+		else:
+			_command_label.text = "یگان انتخاب شد؛ برای صدور فرمان، مقصد را روی نقشه لمس کنید."
 
 
 func _on_map_tapped(map_position: Vector2) -> void:
 	if _army_manager.selected_id.is_empty():
 		_command_label.text = "ابتدا یکی از نشان‌های یگان را انتخاب کنید."
+		return
+
+	var selected_unit := _army_manager.get_selected_unit()
+	if not selected_unit.is_empty() and bool(selected_unit.get("in_battle", false)):
+		_command_label.text = "این یگان درگیر نبرد است و فعلاً فرمان حرکت نمی‌پذیرد."
 		return
 
 	var destination := Vector2(
@@ -305,6 +326,11 @@ func _on_armies_changed(armies: Array, selected_id: String) -> void:
 func _update_army_panel() -> void:
 	var unit := _army_manager.get_selected_unit()
 	if unit.is_empty():
+		if not _army_manager.selected_id.is_empty():
+			_army_manager.clear_selection()
+			_army_name_label.text = "یگان انتخاب‌شده از بین رفت"
+			_army_details_label.text = "این یگان در نبرد منهدم شده است"
+			return
 		_army_name_label.text = "هیچ یگانی انتخاب نشده"
 		_army_details_label.text = "برای انتخاب، روی نشان یک یگان در نقشه بزنید"
 		_command_label.text = "پس از انتخاب یگان، روی مقصد دلخواه در نقشه بزنید."
@@ -315,10 +341,22 @@ func _update_army_panel() -> void:
 	var unit_country := str(unit.get("country_id", ""))
 	var country_name := str(_country_by_id.get(unit_country, {}).get("name", unit_country))
 	var strength_text := _to_persian_digits(str(strength))
-	var status_text := "در حال حرکت" if bool(unit.get("moving", false)) else "منتظر فرمان"
+	var status_text := "در نبرد" if bool(unit.get("in_battle", false)) else ("در حال حرکت" if bool(unit.get("moving", false)) else "منتظر فرمان")
 	_army_details_label.text = "%s  •  %s نفر  •  %s" % [country_name, strength_text, status_text]
-	if bool(unit.get("moving", false)):
+	if bool(unit.get("in_battle", false)):
+		_command_label.text = "یگان درگیر نبرد است؛ نتیجه در گذر روزهای بازی مشخص می‌شود."
+	elif bool(unit.get("moving", false)):
 		_command_label.text = "یگان در مسیر مستقیم به مقصد تعیین‌شده حرکت می‌کند."
+
+
+func _on_combat_event(message: String) -> void:
+	_battle_log_label.text = message
+	_on_armies_changed(_army_manager.armies, _army_manager.selected_id)
+
+
+func _on_country_captured(country_id: String, _controller_id: String, controllers: Dictionary) -> void:
+	_world_map.set_country_controllers(controllers)
+	_select_country(country_id)
 
 
 func _clear_unit_selection() -> void:
