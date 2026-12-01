@@ -1,12 +1,68 @@
 {
-  "note": "استان‌ها و مرزهای این نسخه برای نمونه‌سازی گیم‌پلی هستند و نقشهٔ تاریخی دقیق محسوب نمی‌شوند.",
+  "note": "این مناطق، بخش‌های عملیاتی فرضی برای تست حرکت و تصرف در جبههٔ آلمان–لهستان هستند؛ مرزهای اداری تاریخی استان‌ها نیستند.",
   "provinces": [
-    {"id":"GER-WEST","country_id":"GER","name":"استان غربی آلمان","center":[500,179],"capital":false,"neighbors":["GER-NORTH","GER-SOUTH","POL-WEST"],"polygon":[[490,166],[507,164],[507,190],[493,190]]},
-    {"id":"GER-NORTH","country_id":"GER","name":"استان شمالی آلمان","center":[521,178],"capital":false,"neighbors":["GER-WEST","GER-SOUTH","POL-NORTH"],"polygon":[[507,164],[521,163],[535,180],[519,190],[507,190]]},
-    {"id":"GER-SOUTH","country_id":"GER","name":"استان جنوبی آلمان","center":[510,204],"capital":false,"neighbors":["GER-WEST","GER-NORTH","POL-SOUTH"],"polygon":[[493,190],[507,190],[519,190],[530,207],[514,220],[493,209]]},
-    {"id":"POL-WEST","country_id":"POL","name":"استان غربی لهستان","center":[540,177],"capital":false,"neighbors":["GER-WEST","GER-NORTH","POL-NORTH","POL-SOUTH"],"polygon":[[532,166],[548,168],[550,185],[529,188]]},
-    {"id":"POL-NORTH","country_id":"POL","name":"استان شمالی لهستان","center":[562,178],"capital":false,"neighbors":["GER-NORTH","POL-WEST","POL-CAPITAL"],"polygon":[[548,168],[562,170],[575,184],[550,185]]},
-    {"id":"POL-CAPITAL","country_id":"POL","name":"استان ورشو","center":[560,197],"capital":true,"neighbors":["POL-NORTH","POL-SOUTH"],"polygon":[[550,185],[575,184],[569,210],[549,211]]},
-    {"id":"POL-SOUTH","country_id":"POL","name":"استان جنوبی لهستان","center":[539,202],"capital":false,"neighbors":["GER-SOUTH","POL-WEST","POL-CAPITAL"],"polygon":[[529,188],[550,185],[549,211],[543,216],[529,199]]}
+    {
+      "id": "GER-WEST",
+      "country_id": "GER",
+      "name": "بخش غربی آلمان",
+      "center": [522.0, 166.0],
+      "capital": false,
+      "neighbors": ["GER-NORTH", "GER-SOUTH", "POL-WEST"],
+      "polygon": [[516,158],[527,158],[529,170],[519,176],[514,168]]
+    },
+    {
+      "id": "GER-NORTH",
+      "country_id": "GER",
+      "name": "بخش شمالی آلمان",
+      "center": [532.0, 161.0],
+      "capital": false,
+      "neighbors": ["GER-WEST", "GER-SOUTH", "POL-NORTH"],
+      "polygon": [[527,154],[539,153],[543,163],[529,168]]
+    },
+    {
+      "id": "GER-SOUTH",
+      "country_id": "GER",
+      "name": "بخش جنوبی آلمان",
+      "center": [529.0, 173.0],
+      "capital": false,
+      "neighbors": ["GER-WEST", "GER-NORTH", "POL-SOUTH"],
+      "polygon": [[519,168],[529,165],[539,169],[536,180],[523,181]]
+    },
+    {
+      "id": "POL-WEST",
+      "country_id": "POL",
+      "name": "بخش غربی لهستان",
+      "center": [545.0, 165.0],
+      "capital": false,
+      "neighbors": ["GER-WEST", "GER-NORTH", "POL-NORTH", "POL-SOUTH"],
+      "polygon": [[539,158],[551,158],[553,169],[539,171]]
+    },
+    {
+      "id": "POL-NORTH",
+      "country_id": "POL",
+      "name": "بخش شمالی لهستان",
+      "center": [559.0, 159.0],
+      "capital": false,
+      "neighbors": ["GER-NORTH", "POL-WEST", "POL-CAPITAL"],
+      "polygon": [[551,153],[566,153],[570,162],[553,165]]
+    },
+    {
+      "id": "POL-CAPITAL",
+      "country_id": "POL",
+      "name": "منطقهٔ ورشو",
+      "center": [559.0, 165.0],
+      "capital": true,
+      "neighbors": ["POL-NORTH", "POL-SOUTH"],
+      "polygon": [[552,162],[568,161],[569,171],[552,173]]
+    },
+    {
+      "id": "POL-SOUTH",
+      "country_id": "POL",
+      "name": "بخش جنوبی لهستان",
+      "center": [546.0, 175.0],
+      "capital": false,
+      "neighbors": ["GER-SOUTH", "POL-WEST", "POL-CAPITAL"],
+      "polygon": [[538,170],[552,170],[556,180],[542,184]]
+    }
   ]
 }
