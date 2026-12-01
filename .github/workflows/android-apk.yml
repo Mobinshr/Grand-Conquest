@@ -11,6 +11,8 @@ on:
       - "scenes/**"
       - "data/**"
       - "tests/**"
+      - "tools/**"
+      - "DATA_SOURCES.md"
   workflow_dispatch:
 
 permissions:
@@ -81,6 +83,9 @@ jobs:
           echo "GODOT_ANDROID_KEYSTORE_DEBUG_USER=androiddebugkey" >> "$GITHUB_ENV"
           echo "GODOT_ANDROID_KEYSTORE_DEBUG_PASSWORD=android" >> "$GITHUB_ENV"
 
+      - name: Build historical September 1939 world map
+        run: python3 tools/build_historical_map.py
+
       - name: Import project resources
         run: godot --headless --path . --editor --quit
 
@@ -94,36 +99,36 @@ jobs:
         shell: bash
         run: |
           mkdir -p build
-          godot --headless --path . --export-debug "Android" build/Grand-Conquest-0.5.0.apk
-          test -s build/Grand-Conquest-0.5.0.apk
+          godot --headless --path . --export-debug "Android" build/Grand-Conquest-0.6.0.apk
+          test -s build/Grand-Conquest-0.6.0.apk
 
       - name: Verify APK signature and package
         shell: bash
         run: |
-          "$ANDROID_HOME/build-tools/35.0.1/apksigner" verify --verbose build/Grand-Conquest-0.5.0.apk
-          "$ANDROID_HOME/build-tools/35.0.1/aapt" dump badging build/Grand-Conquest-0.5.0.apk | head -n 8
+          "$ANDROID_HOME/build-tools/35.0.1/apksigner" verify --verbose build/Grand-Conquest-0.6.0.apk
+          "$ANDROID_HOME/build-tools/35.0.1/aapt" dump badging build/Grand-Conquest-0.6.0.apk | head -n 8
 
       - name: Upload APK workflow artifact
         uses: actions/upload-artifact@v4
         with:
-          name: Grand-Conquest-0.5.0-Android-APK
-          path: build/Grand-Conquest-0.5.0.apk
+          name: Grand-Conquest-0.6.0-Android-APK
+          path: build/Grand-Conquest-0.6.0.apk
           if-no-files-found: error
           retention-days: 30
 
       - name: Publish APK GitHub prerelease
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v0.5.0
+          tag_name: v0.6.0
           target_commitish: ${{ github.sha }}
-          name: Grand Conquest 0.5.0
+          name: Grand Conquest 0.6.0
           prerelease: true
           make_latest: false
           fail_on_unmatched_files: true
           body: |
-            Grand Conquest 0.5.0 - Android ARM64 test build.
+            Grand Conquest 0.6.0 - Android ARM64 test build.
 
             This is a debug-signed prototype APK. Province borders and unit data are schematic gameplay placeholders, not a historically verified 1939 map.
-          files: build/Grand-Conquest-0.5.0.apk
+          files: build/Grand-Conquest-0.6.0.apk
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
