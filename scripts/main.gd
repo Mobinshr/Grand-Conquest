@@ -289,7 +289,7 @@ func _on_country_button_pressed(country_id: String) -> void:
 
 func _on_unit_selected(unit_id: String) -> void:
 	_army_manager.select_unit(unit_id)
-	var unit := _army_manager.get_selected_unit()
+	var unit: Dictionary = _army_manager.get_selected_unit()
 	if not unit.is_empty():
 		_select_country(str(unit.get("country_id", "")))
 		if bool(unit.get("in_battle", false)):
@@ -303,7 +303,7 @@ func _on_map_tapped(map_position: Vector2) -> void:
 		_command_label.text = "ابتدا یکی از نشان‌های یگان را انتخاب کنید."
 		return
 
-	var selected_unit := _army_manager.get_selected_unit()
+	var selected_unit: Dictionary = _army_manager.get_selected_unit()
 	if not selected_unit.is_empty() and bool(selected_unit.get("in_battle", false)):
 		_command_label.text = "این یگان درگیر نبرد است و فعلاً فرمان حرکت نمی‌پذیرد."
 		return
@@ -325,7 +325,7 @@ func _on_armies_changed(armies: Array, selected_id: String) -> void:
 
 
 func _update_army_panel() -> void:
-	var unit := _army_manager.get_selected_unit()
+	var unit: Dictionary = _army_manager.get_selected_unit()
 	if unit.is_empty():
 		if not _army_manager.selected_id.is_empty():
 			_army_manager.clear_selection()
