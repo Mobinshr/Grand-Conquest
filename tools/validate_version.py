@@ -22,7 +22,8 @@ export_version = required(r'^version/name="([^"]+)"$', preset, "Android export v
 export_code = required(r'^version/code=(\d+)$', preset, "Android version code")
 ui_version = required(r'^const VERSION_TEXT := "([^"]+)"$', main_script, "in-game version")
 readme_version = required(r'^## وضعیت نسخهٔ ([0-9.]+)', readme, "README version")
-readme_release_tag = required(r'^\*\*Release tag:\*\* `([^`]+)`
+readme_release_tag = required(r'^\*\*Release tag:\*\* \x60([^\x60]+)\x60$', readme, "README release tag")
+readme_apk = required(r'^\*\*Release APK:\*\* \x60([^\x60]+)\x60$', readme, "README release APK")
 
 digit_map = str.maketrans("۰۱۲۳۴۵۶۷۸۹", "0123456789")
 ui_version = ui_version.translate(digit_map)
@@ -44,37 +45,7 @@ if readme_release_tag != expected_tag:
 if readme_apk != expected_apk:
     raise SystemExit(f"README APK filename mismatch: expected {expected_apk}, got {readme_apk}")
 
-print(f"Grand Conquest version metadata is consistent: {project_version} (versionCode {export_code}).")
-, readme, "README release tag")
-readme_apk = required(r'^\*\*Release APK:\*\* `([^`]+)`
-
-digit_map = str.maketrans("۰۱۲۳۴۵۶۷۸۹", "0123456789")
-ui_version = ui_version.translate(digit_map)
-
-versions = {
-    "project.godot": project_version,
-    "Android export preset": export_version,
-    "in-game UI": ui_version,
-    "README": readme_version,
-}
-if len(set(versions.values())) != 1:
-    details = ", ".join(f"{name}={value}" for name, value in versions.items())
-    raise SystemExit(f"Version mismatch: {details}")
-
-print(f"Grand Conquest version metadata is consistent: {project_version} (versionCode {export_code}).")
-, readme, "README release APK")
-
-digit_map = str.maketrans("۰۱۲۳۴۵۶۷۸۹", "0123456789")
-ui_version = ui_version.translate(digit_map)
-
-versions = {
-    "project.godot": project_version,
-    "Android export preset": export_version,
-    "in-game UI": ui_version,
-    "README": readme_version,
-}
-if len(set(versions.values())) != 1:
-    details = ", ".join(f"{name}={value}" for name, value in versions.items())
-    raise SystemExit(f"Version mismatch: {details}")
+if not export_code.isdigit() or int(export_code) < 1:
+    raise SystemExit("Android version code must be a positive integer")
 
 print(f"Grand Conquest version metadata is consistent: {project_version} (versionCode {export_code}).")
