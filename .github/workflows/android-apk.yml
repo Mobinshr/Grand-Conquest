@@ -74,26 +74,36 @@ jobs:
         run: |
           set -euo pipefail
           python - <<'PY'
-          import base64, os, re
+          import base64, os, re, subprocess
           from pathlib import Path
 
           bundle = os.environ.get("MOBIN_APPS_SIGNING_BUNDLE", "")
           if not bundle.strip():
               raise SystemExit("Missing MOBIN_APPS_SIGNING_BUNDLE repository secret")
 
-          def read_value(name, next_name=None):
-              pattern = rf"(?m)^{re.escape(name)}\s*\r?\n([\s\S]*?)(?=\r?\n[A-Z][A-Z0-9_]+\s*\r?\n|\Z)"
-              match = re.search(pattern, bundle)
-              if not match:
+          def read_value(name):
+              headers = re.compile(
+                  r"(?m)^[ \\t]*(ANDROID_KEYSTORE_BASE64|ANDROID_KEYSTORE_PASSWORD|ANDROID_KEY_ALIAS|ANDROID_KEY_PASSWORD)[ \\t]*$"
+              )
+              current = re.search(rf"(?m)^[ \\t]*{re.escape(name)}[ \\t]*$", bundle)
+              if not current:
                   raise SystemExit(f"Bundle is missing {name}")
-              value = match.group(1).strip()
+              start = current.end()
+              if bundle[start:start + 2] == "\\r\\n":
+                  start += 2
+              elif bundle[start:start + 1] == "\\n":
+                  start += 1
+              following = headers.search(bundle, start)
+              end = following.start() if following else len(bundle)
+              value = bundle[start:end].strip()
               if not value:
                   raise SystemExit(f"Bundle has an empty {name}")
               return value
 
-          encoded = re.sub(r"\s+", "", read_value("ANDROID_KEYSTORE_BASE64"))
+          encoded = re.sub(r"\\s+", "", read_value("ANDROID_KEYSTORE_BASE64"))
           keystore = base64.b64decode(encoded, validate=True)
           if not keystore:
+              raise SystemExit("Decoded keystore is empty")
               raise SystemExit("Decoded keystore is empty")
 
           path = Path(os.environ["RUNNER_TEMP"]) / "mobin-apps-release.jks"
@@ -104,6 +114,12 @@ jobs:
               "ANDROID_KEY_ALIAS": read_value("ANDROID_KEY_ALIAS"),
               "ANDROID_KEY_PASSWORD": read_value("ANDROID_KEY_PASSWORD"),
           }
+          subprocess.run(
+              ["keytool", "-list", "-keystore", str(path),
+               "-storepass", values["ANDROID_KEYSTORE_PASSWORD"],
+               "-alias", values["ANDROID_KEY_ALIAS"]],
+              check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL
+          )
           with open(os.environ["GITHUB_ENV"], "a", encoding="utf-8") as env_file:
               for key, value in values.items():
                   if "\n" in value or "\r" in value:
