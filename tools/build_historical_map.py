@@ -19,6 +19,9 @@ import urllib.request
 from pathlib import Path
 from typing import Any
 
+from shapely.geometry import Polygon, box
+from shapely.validation import make_valid
+
 ROOT = Path(__file__).resolve().parents[1]
 SEED_FILE = ROOT / "data" / "countries.json"
 OUTPUT_FILE = ROOT / "data" / "world_1939.json"
@@ -128,23 +131,43 @@ def project(lon: float, lat: float) -> tuple[float, float]:
 
 
 def unwrap_ring(raw: list[list[float]]) -> list[tuple[float, float]]:
+    """Project ArcGIS Web-Mercator coordinates into the 1000x500 game map."""
     points: list[tuple[float, float]] = []
-    previous_lon: float | None = None
+    world_half = 20037508.342789244
+    world_width = world_half * 2.0
     for coordinate in raw:
         if not isinstance(coordinate, (list, tuple)) or len(coordinate) < 2:
             continue
-        lon = float(coordinate[0])
-        lat = float(coordinate[1])
-        if previous_lon is not None:
-            while lon - previous_lon > 180.0:
-                lon -= 360.0
-            while lon - previous_lon < -180.0:
-                lon += 360.0
-        points.append(project(lon, lat))
-        previous_lon = lon
+        x_m = float(coordinate[0])
+        y_m = float(coordinate[1])
+        x = (x_m + world_half) / world_width * WIDTH
+        y = (world_half - y_m) / world_width * HEIGHT
+        points.append((x, y))
+    # Shapely closes rings itself. Keeping the last point distinct here avoids
+    # a duplicate vertex in Godot's draw_colored_polygon triangulation.
     if len(points) > 1 and points[0] == points[-1]:
         points.pop()
     return points
+
+
+def iter_polygons(geometry):
+    """Yield Polygon members from Polygon/MultiPolygon/GeometryCollection."""
+    if geometry.is_empty:
+        return
+    if geometry.geom_type == "Polygon":
+        yield geometry
+        return
+    if hasattr(geometry, "geoms"):
+        for member in geometry.geoms:
+            yield from iter_polygons(member)
+
+
+def ring_to_json(ring) -> list[list[float]]:
+    # Exclude Shapely's repeated closing coordinate; Godot closes outlines.
+    coordinates = list(ring.coords)
+    if len(coordinates) > 1 and coordinates[0] == coordinates[-1]:
+        coordinates.pop()
+    return [[round(float(x), 2), round(float(y), 2)] for x, y in coordinates]
 
 
 def perpendicular_distance_sq(point, start, end) -> float:
@@ -223,8 +246,8 @@ def fetch_features(map_date: str) -> list[dict[str, Any]]:
         "where": where,
         "outFields": "FID,cntry_name,area,capname,caplong,caplat,gwcode,gwsdate,gwedate",
         "returnGeometry": "true",
-        "outSR": "4326",
-        "geometryPrecision": "3",
+        "outSR": "3857",
+        "geometryPrecision": "2",
         "resultRecordCount": "2000",
         "f": "geojson",
     }
@@ -278,21 +301,51 @@ def convert_feature(feature: dict[str, Any], seeds: dict[str, dict[str, Any]]) -
     else:
         return None
 
+    world_clip = box(0.0, 0.0, WIDTH, HEIGHT)
     converted_polygons: list[dict[str, Any]] = []
     total_area = 0.0
     for source_polygon in source_polygons:
         if not source_polygon:
             continue
-        outer = simplify(unwrap_ring(source_polygon[0]), SIMPLIFY_TOLERANCE)
-        if len(outer) < 4:
+        outer_points = unwrap_ring(source_polygon[0])
+        if len(outer_points) < 3:
             continue
-        holes: list[list[list[float]]] = []
-        for source_hole in source_polygon[1:]:
-            hole = simplify(unwrap_ring(source_hole), SIMPLIFY_TOLERANCE)
-            if len(hole) >= 4:
-                holes.append(hole)
-        total_area += polygon_area(outer)
-        converted_polygons.append({"outer": outer, "holes": holes})
+        hole_points = [
+            unwrap_ring(source_hole)
+            for source_hole in source_polygon[1:]
+        ]
+        hole_points = [ring for ring in hole_points if len(ring) >= 3]
+        try:
+            polygon = Polygon(outer_points, hole_points)
+            if not polygon.is_valid:
+                polygon = make_valid(polygon)
+            polygon = polygon.intersection(world_clip)
+            if not polygon.is_valid:
+                polygon = make_valid(polygon)
+            polygon = polygon.simplify(
+                SIMPLIFY_TOLERANCE,
+                preserve_topology=True
+            )
+        except Exception as error:
+            print(
+                f"Skipping invalid polygon for {source_name}: {error}",
+                file=sys.stderr,
+            )
+            continue
+
+        for clean_polygon in iter_polygons(polygon):
+            if clean_polygon.area < 0.025:
+                continue
+            outer = ring_to_json(clean_polygon.exterior)
+            if len(outer) < 3:
+                continue
+            holes = [
+                ring_to_json(interior)
+                for interior in clean_polygon.interiors
+                if len(interior.coords) >= 4
+            ]
+            converted_polygons.append({"outer": outer, "holes": holes})
+            total_area += clean_polygon.area
 
     if not converted_polygons:
         return None
@@ -329,7 +382,6 @@ def convert_feature(feature: dict[str, Any], seeds: dict[str, dict[str, Any]]) -
         "valid_to": props.get("gwedate"),
         "polygons": converted_polygons,
     }
-
 
 def _convert_features(
     source_features: list[dict[str, Any]],
