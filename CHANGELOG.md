@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.6.0 - Historical world map for September 1939
+- Replaced hand-drawn schematic continents and 21 coarse country polygons with dated CShapes 2.0 country-boundary features valid on 1 September 1939
+- Added a build-time downloader/converter that projects, simplifies and prepares the historical vector map for mobile rendering
+- Added Web Mercator world rendering, country multi-polygons, interior holes and antimeridian wrapping
+- Added map hit-testing against historical country polygons
+- Added source-based capital coordinates and country labels
+- Repositioned prototype German, Polish, French and British army counters around real European geography
+- Repositioned the seven test operational sectors around Germany and Poland; these are not historical administrative provinces
+- Added CShapes attribution and a separate CC BY-NC-SA 4.0 data-license notice
+- Updated the automated Godot checks to validate the generated 1939 world map
+
 ## 0.5.0 - Map-first mobile interface
 - Rebuilt the main HUD around a larger map viewport
 - Replaced stacked country, province and army cards with one compact information dock
@@ -7,7 +18,6 @@
 - Simplified the header and grouped time controls beside the scenario date
 - Added a dedicated compact command/status line
 - Bumped Android version code and version name to 5 / 0.5.0
-
 
 ## 0.4.0 - Provinces, frontlines and Android build
 - Added a province dataset for the Germany–Poland theatre
