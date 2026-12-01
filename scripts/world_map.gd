@@ -3,12 +3,17 @@ extends Control
 signal country_selected(country_id: String)
 signal unit_selected(unit_id: String)
 signal map_tapped(map_position: Vector2)
+signal province_selected(province_id: String)
 
 const MAP_SIZE := Vector2(1000.0, 500.0)
 
 var _countries: Array = []
 var _armies: Array = []
 var _country_controllers: Dictionary = {}
+var _provinces: Array = []
+var _province_controllers: Dictionary = {}
+var _frontlines: Array = []
+var selected_province_id: String = ""
 var selected_country_id: String = "GER"
 var selected_unit_id: String = ""
 var _zoom: float = 1.0
@@ -30,6 +35,18 @@ func set_countries(value: Array) -> void:
 
 func set_country_controllers(value: Dictionary) -> void:
 	_country_controllers = value.duplicate(true)
+	queue_redraw()
+
+
+func set_provinces(value: Array, controllers: Dictionary, frontlines: Array) -> void:
+	_provinces = value
+	_province_controllers = controllers.duplicate(true)
+	_frontlines = frontlines
+	queue_redraw()
+
+
+func set_selected_province(province_id: String) -> void:
+	selected_province_id = province_id
 	queue_redraw()
 
 
@@ -120,7 +137,67 @@ func _draw() -> void:
 				Color("#f2f4f6")
 			)
 
+	_draw_provinces()
+	_draw_frontlines()
 	_draw_armies()
+
+
+func _draw_provinces() -> void:
+	for province in _provinces:
+		if not province is Dictionary:
+			continue
+
+		var province_id := str(province.get("id", ""))
+		var owner_id := str(province.get("country_id", ""))
+		var controller_id := str(_province_controllers.get(province_id, owner_id))
+		var polygon: PackedVector2Array = province.get("polygon_points", PackedVector2Array())
+		if polygon.size() < 3:
+			var raw_polygon: Array = province.get("polygon", [])
+			polygon = _polygon_from_data(raw_polygon)
+		if polygon.size() < 3:
+			continue
+
+		var screen_polygon := _to_screen_polygon(polygon)
+		var border := screen_polygon.duplicate()
+		border.append(screen_polygon[0])
+
+		if controller_id != owner_id:
+			var occupying_color := _country_color(controller_id)
+			occupying_color.a = 0.34
+			draw_colored_polygon(screen_polygon, occupying_color)
+
+		var border_color := Color("#dce4e8", 0.58)
+		var border_width := 1.0
+		if province_id == selected_province_id:
+			border_color = Color("#ffe4a3")
+			border_width = 2.4
+		draw_polyline(border, border_color, border_width, true)
+
+		if _zoom >= 0.95:
+			var center: Vector2 = province.get("center", Vector2.ZERO)
+			var label := str(province.get("name", province_id))
+			var label_text := label.replace("استان ", "")
+			var label_position := _map_to_screen(center) + Vector2(-21.0, 3.0)
+			draw_string(ThemeDB.fallback_font, label_position, label_text, HORIZONTAL_ALIGNMENT_CENTER, 72.0, 9, Color("#f1f3f5"))
+
+
+func _draw_frontlines() -> void:
+	for frontline in _frontlines:
+		if not frontline is Dictionary:
+			continue
+		var point_a: Vector2 = frontline.get("from", Vector2.ZERO)
+		var point_b: Vector2 = frontline.get("to", Vector2.ZERO)
+		var screen_a := _map_to_screen(point_a)
+		var screen_b := _map_to_screen(point_b)
+		draw_line(screen_a, screen_b, Color(0.94, 0.48, 0.30, 0.9), 3.0, true)
+		draw_circle((screen_a + screen_b) * 0.5, 3.5, Color("#ffd18b"))
+
+
+func _country_color(country_id: String) -> Color:
+	for country in _countries:
+		if str(country.get("id", "")) == country_id:
+			return Color.from_string(str(country.get("color", "#a0b0c0")), Color("#a0b0c0"))
+	return Color("#a0b0c0")
 
 
 func _draw_armies() -> void:
@@ -291,6 +368,20 @@ func _handle_map_tap(screen_point: Vector2) -> void:
 	if not selected_unit_id.is_empty():
 		map_tapped.emit(map_point)
 		return
+
+	for index in range(_provinces.size() - 1, -1, -1):
+		var province: Dictionary = _provinces[index]
+		var province_id := str(province.get("id", ""))
+		var polygon: PackedVector2Array = province.get("polygon_points", PackedVector2Array())
+		if polygon.is_empty():
+			polygon = _polygon_from_data(province.get("polygon", []))
+		if province_id.is_empty() or polygon.size() < 3:
+			continue
+		if Geometry2D.is_point_in_polygon(map_point, polygon):
+			selected_province_id = province_id
+			province_selected.emit(province_id)
+			queue_redraw()
+			return
 
 	for index in range(_countries.size() - 1, -1, -1):
 		var country: Dictionary = _countries[index]
