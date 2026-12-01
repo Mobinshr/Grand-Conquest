@@ -14,6 +14,9 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
+      - name: Build historical September 1939 world map
+        run: python3 tools/build_historical_map.py
+
       - name: Install Godot 4.7
         uses: solarlabyrinth/action-setup-godot@v3
         with:
