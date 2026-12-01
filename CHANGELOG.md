@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.4.0 - Provinces, frontlines and Android build
+- Added a province dataset for the Germany–Poland theatre
+- Added province selection and controller details
+- Added province ownership and capture when entered without defenders
+- Added frontline rendering from province adjacency
+- Set landscape mobile orientation
+- Added Android ARM64 export preset and automated APK publishing workflow
+- Added automated province and frontline assertions to gameplay tests
+
+> Province borders and names remain schematic gameplay data, not a historically verified 1939 map.
+
 ## 0.3.0 - Combat and conquest prototype
 - Added a starting war state for Germany and Poland
 - Added proximity-based frontline battle detection
@@ -7,10 +18,6 @@
 - Added temporary movement lock while units are in battle
 - Added capital coordinates and country capture checks
 - Added occupied-country map coloring and capture notifications
-- Movement now follows the game clock and pauses when the clock is paused
-- Updated the GitHub Actions validation on Godot 4.7
-
-> Combat values, unit strengths and starting positions are gameplay placeholders, not a historically verified order of battle or combat simulation.
 
 ## 0.2.0 - Army movement prototype
 - Added a separate army data file and six sample units
