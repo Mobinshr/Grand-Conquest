@@ -25,3 +25,6 @@ jobs:
 
       - name: Launch project headlessly
         run: godot --headless --path . --quit-after 10
+
+      - name: Test battle and territory capture
+        run: godot --headless --path . --script res://tests/combat_smoke_test.gd
