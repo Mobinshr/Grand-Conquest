@@ -122,7 +122,7 @@ func get_frontlines() -> Array:
 
 			if not _war_checker.is_valid():
 				continue
-			if not _war_checker.call(country_id, neighbor_country):
+			if not _war_checker.call(controller_id, neighbor_controller):
 				continue
 
 			lines.append({
