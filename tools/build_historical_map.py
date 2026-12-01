@@ -1,0 +1,401 @@
+#!/usr/bin/env python3
+"""Build a lightweight Web-Mercator country map valid on 1939-09-01.
+
+The boundary data comes from CShapes 2.0 (CC BY-NC-SA 4.0).
+This script downloads only the dated features needed by the game and writes
+a simplified JSON file to data/world_1939.json.
+"""
+from __future__ import annotations
+
+import argparse
+import colorsys
+import hashlib
+import json
+import math
+import os
+import sys
+import urllib.parse
+import urllib.request
+from pathlib import Path
+from typing import Any
+
+ROOT = Path(__file__).resolve().parents[1]
+SEED_FILE = ROOT / "data" / "countries.json"
+OUTPUT_FILE = ROOT / "data" / "world_1939.json"
+FEATURE_SERVER = (
+    "https://services1.arcgis.com/DIcffHalFljSYvfk/arcgis/rest/services/"
+    "Map_uten_landegrenser_WFL1/FeatureServer/18/query"
+)
+OFFICIAL_SOURCE = "https://icr.ethz.ch/data/cshapes/"
+CITATION = (
+    "Schvitz, Guy, Seraina Rüegger, Luc Girardin, Lars-Erik Cederman, "
+    "Nils Weidmann, and Kristian Skrede Gleditsch (2022), "
+    "'Mapping The International System, 1886-2017: The CShapes 2.0 Dataset', "
+    "Journal of Conflict Resolution 66(1): 144-161."
+)
+
+ALIASES = {
+    "canada": "CAN",
+    "united states": "USA",
+    "united states of america": "USA",
+    "mexico": "MEX",
+    "brazil": "BRA",
+    "argentina": "ARG",
+    "united kingdom": "GBR",
+    "great britain": "GBR",
+    "britain": "GBR",
+    "united kingdom of great britain and ireland": "GBR",
+    "united kingdom of great britain and northern ireland": "GBR",
+    "france": "FRA",
+    "french republic": "FRA",
+    "germany": "GER",
+    "german reich": "GER",
+    "deutsches reich": "GER",
+    "poland": "POL",
+    "polish republic": "POL",
+    "soviet union": "SOV",
+    "ussr": "SOV",
+    "u.s.s.r.": "SOV",
+    "union of soviet socialist republics": "SOV",
+    "italy": "ITA",
+    "kingdom of italy": "ITA",
+    "spain": "ESP",
+    "sweden": "SWE",
+    "turkey": "TUR",
+    "republic of turkey": "TUR",
+    "iran": "IRN",
+    "persia": "IRN",
+    "china": "CHN",
+    "republic of china": "CHN",
+    "india": "IND",
+    "british india": "IND",
+    "india, british": "IND",
+    "japan": "JPN",
+    "empire of japan": "JPN",
+    "egypt": "EGY",
+    "kingdom of egypt": "EGY",
+    "south africa": "SAF",
+    "union of south africa": "SAF",
+    "australia": "AUS",
+}
+MAJOR_IDS = {
+    "CAN", "USA", "MEX", "BRA", "ARG", "GBR", "FRA", "GER", "POL",
+    "SOV", "ITA", "ESP", "SWE", "TUR", "IRN", "CHN", "IND", "JPN",
+    "EGY", "SAF", "AUS",
+}
+WIDTH = 1000.0
+HEIGHT = 500.0
+MAX_MERCATOR_LAT = 85.05112878
+SIMPLIFY_TOLERANCE = 0.65
+
+
+def normalize_name(value: str) -> str:
+    return " ".join(value.strip().lower().replace("&", "and").split())
+
+
+def stable_id(name: str, gwcode: Any) -> str:
+    alias = ALIASES.get(normalize_name(name))
+    if alias:
+        return alias
+    try:
+        if gwcode is not None and str(gwcode).strip():
+            return f"GW{int(float(gwcode))}"
+    except (TypeError, ValueError):
+        pass
+    digest = hashlib.sha1(name.encode("utf-8")).hexdigest()[:8].upper()
+    return f"X{digest}"
+
+
+def project(lon: float, lat: float) -> tuple[float, float]:
+    if abs(lon) > 180.0 or abs(lat) > 90.0:
+        radius = 6378137.0
+        lon = math.degrees(lon / radius)
+        lat = math.degrees(2.0 * math.atan(math.exp(lat / radius)) - math.pi / 2.0)
+    lat = max(-MAX_MERCATOR_LAT, min(MAX_MERCATOR_LAT, lat))
+    sin_lat = math.sin(math.radians(lat))
+    x = (lon + 180.0) / 360.0 * WIDTH
+    y = (0.5 - math.log((1.0 + sin_lat) / (1.0 - sin_lat)) / (4.0 * math.pi)) * HEIGHT
+    return x, y
+
+
+def unwrap_ring(raw: list[list[float]]) -> list[tuple[float, float]]:
+    points: list[tuple[float, float]] = []
+    previous_lon: float | None = None
+    for coordinate in raw:
+        if not isinstance(coordinate, (list, tuple)) or len(coordinate) < 2:
+            continue
+        lon = float(coordinate[0])
+        lat = float(coordinate[1])
+        if previous_lon is not None:
+            while lon - previous_lon > 180.0:
+                lon -= 360.0
+            while lon - previous_lon < -180.0:
+                lon += 360.0
+        points.append(project(lon, lat))
+        previous_lon = lon
+    if len(points) > 1 and points[0] == points[-1]:
+        points.pop()
+    return points
+
+
+def perpendicular_distance_sq(point, start, end) -> float:
+    dx = end[0] - start[0]
+    dy = end[1] - start[1]
+    if dx == 0.0 and dy == 0.0:
+        return (point[0] - start[0]) ** 2 + (point[1] - start[1]) ** 2
+    t = ((point[0] - start[0]) * dx + (point[1] - start[1]) * dy) / (dx * dx + dy * dy)
+    t = max(0.0, min(1.0, t))
+    nearest_x = start[0] + t * dx
+    nearest_y = start[1] + t * dy
+    return (point[0] - nearest_x) ** 2 + (point[1] - nearest_y) ** 2
+
+
+def simplify(points: list[tuple[float, float]], tolerance: float) -> list[list[float]]:
+    if len(points) < 4:
+        return [[round(x, 2), round(y, 2)] for x, y in points]
+    keep = {0, len(points) - 1}
+    stack = [(0, len(points) - 1)]
+    threshold = tolerance * tolerance
+    while stack:
+        first, last = stack.pop()
+        maximum = threshold
+        index = -1
+        for candidate in range(first + 1, last):
+            distance = perpendicular_distance_sq(points[candidate], points[first], points[last])
+            if distance > maximum:
+                maximum = distance
+                index = candidate
+        if index >= 0:
+            keep.add(index)
+            stack.append((first, index))
+            stack.append((index, last))
+    result = [[round(points[i][0], 2), round(points[i][1], 2)] for i in sorted(keep)]
+    if result and result[0] != result[-1]:
+        result.append(result[0])
+    return result
+
+
+def polygon_area(ring: list[list[float]]) -> float:
+    if len(ring) < 4:
+        return 0.0
+    area = 0.0
+    for index in range(len(ring) - 1):
+        x1, y1 = ring[index]
+        x2, y2 = ring[index + 1]
+        area += x1 * y2 - x2 * y1
+    return abs(area) * 0.5
+
+
+def fallback_center(polygons: list[dict[str, Any]]) -> list[float]:
+    largest = max(polygons, key=lambda item: polygon_area(item["outer"]), default=None)
+    if not largest:
+        return [WIDTH / 2.0, HEIGHT / 2.0]
+    points = largest["outer"]
+    xs = [point[0] for point in points]
+    ys = [point[1] for point in points]
+    return [round((min(xs) + max(xs)) / 2.0, 2), round((min(ys) + max(ys)) / 2.0, 2)]
+
+
+def country_color(name: str) -> str:
+    digest = hashlib.sha1(name.encode("utf-8")).digest()
+    hue = int.from_bytes(digest[:2], "big") / 65535.0
+    red, green, blue = colorsys.hsv_to_rgb(hue, 0.30, 0.72)
+    return "#{:02x}{:02x}{:02x}".format(
+        round(red * 255), round(green * 255), round(blue * 255)
+    )
+
+
+def fetch_features(map_date: str) -> list[dict[str, Any]]:
+    where = (
+        f"gwsdate <= date '{map_date}' AND "
+        f"(gwedate >= date '{map_date}' OR gwedate IS NULL)"
+    )
+    params = {
+        "where": where,
+        "outFields": "FID,cntry_name,area,capname,caplong,caplat,gwcode,gwsdate,gwedate",
+        "returnGeometry": "true",
+        "outSR": "4326",
+        "geometryPrecision": "3",
+        "resultRecordCount": "2000",
+        "f": "geojson",
+    }
+    url = FEATURE_SERVER + "?" + urllib.parse.urlencode(params)
+    request = urllib.request.Request(
+        url,
+        headers={
+            "User-Agent": "GrandConquest-HistoricalMapBuilder/0.6.0",
+            "Accept": "application/geo+json, application/json",
+        },
+    )
+    with urllib.request.urlopen(request, timeout=120) as response:
+        payload = json.loads(response.read().decode("utf-8-sig"))
+    if isinstance(payload, dict) and payload.get("error"):
+        raise RuntimeError(f"ArcGIS query failed: {payload['error']}")
+    features = payload.get("features", []) if isinstance(payload, dict) else []
+    if not features:
+        raise RuntimeError(
+            "The historical boundary query returned no features. "
+            "The build refuses to replace it with a modern or approximate map."
+        )
+    return features
+
+
+def load_seed() -> dict[str, dict[str, Any]]:
+    if not SEED_FILE.exists():
+        return {}
+    with SEED_FILE.open("r", encoding="utf-8") as file:
+        data = json.load(file)
+    return {
+        str(country.get("id")): country
+        for country in data.get("countries", [])
+        if isinstance(country, dict) and country.get("id")
+    }
+
+
+def convert_feature(feature: dict[str, Any], seeds: dict[str, dict[str, Any]]) -> dict[str, Any] | None:
+    props = feature.get("properties") or {}
+    source_name = str(props.get("cntry_name") or "").strip()
+    if not source_name:
+        return None
+
+    country_id = stable_id(source_name, props.get("gwcode"))
+    geometry = feature.get("geometry") or {}
+    geometry_type = geometry.get("type")
+    coordinates = geometry.get("coordinates") or []
+    if geometry_type == "Polygon":
+        source_polygons = [coordinates]
+    elif geometry_type == "MultiPolygon":
+        source_polygons = coordinates
+    else:
+        return None
+
+    converted_polygons: list[dict[str, Any]] = []
+    total_area = 0.0
+    for source_polygon in source_polygons:
+        if not source_polygon:
+            continue
+        outer = simplify(unwrap_ring(source_polygon[0]), SIMPLIFY_TOLERANCE)
+        if len(outer) < 4:
+            continue
+        holes: list[list[list[float]]] = []
+        for source_hole in source_polygon[1:]:
+            hole = simplify(unwrap_ring(source_hole), SIMPLIFY_TOLERANCE)
+            if len(hole) >= 4:
+                holes.append(hole)
+        total_area += polygon_area(outer)
+        converted_polygons.append({"outer": outer, "holes": holes})
+
+    if not converted_polygons:
+        return None
+
+    seed = seeds.get(country_id, {})
+    capital_name = str(props.get("capname") or seed.get("capital") or "")
+    capital_position = None
+    try:
+        cap_lon = float(props.get("caplong"))
+        cap_lat = float(props.get("caplat"))
+        if math.isfinite(cap_lon) and math.isfinite(cap_lat):
+            capital_position = list(project(cap_lon, cap_lat))
+    except (TypeError, ValueError):
+        pass
+
+    label_position = capital_position or fallback_center(converted_polygons)
+    name = str(seed.get("name") or source_name)
+    short_name = str(seed.get("short") or source_name)
+    color = str(seed.get("color") or country_color(source_name))
+    return {
+        "id": country_id,
+        "name": name,
+        "source_name": source_name,
+        "short": short_name,
+        "capital": str(seed.get("capital") or capital_name),
+        "capital_source_name": capital_name,
+        "capital_position": capital_position or [],
+        "label": label_position,
+        "map_label": country_id in MAJOR_IDS or total_area >= 4200.0,
+        "area": round(total_area, 2),
+        "color": color,
+        "gwcode": props.get("gwcode"),
+        "valid_from": props.get("gwsdate"),
+        "valid_to": props.get("gwedate"),
+        "polygons": converted_polygons,
+    }
+
+
+def build(map_date: str) -> dict[str, Any]:
+    seeds = load_seed()
+    source_features = fetch_features(map_date)
+    countries_by_id: dict[str, dict[str, Any]] = {}
+    for feature in source_features:
+        converted = convert_feature(feature, seeds)
+        if converted is None:
+            continue
+        country_id = converted["id"]
+        if country_id not in countries_by_id:
+            countries_by_id[country_id] = converted
+        else:
+            existing = countries_by_id[country_id]
+            existing["polygons"].extend(converted["polygons"])
+            existing["area"] = round(
+                float(existing.get("area", 0.0)) + float(converted.get("area", 0.0)), 2
+            )
+            if not existing.get("capital_position") and converted.get("capital_position"):
+                existing["capital_position"] = converted["capital_position"]
+                existing["label"] = converted["label"]
+
+    countries = sorted(
+        countries_by_id.values(),
+        key=lambda item: float(item.get("area", 0.0)),
+        reverse=True,
+    )
+    ids = {country["id"] for country in countries}
+    if "GER" not in ids or "POL" not in ids:
+        raise RuntimeError(
+            "The dated data did not resolve Germany and Poland to GER/POL. "
+            f"Resolved IDs include: {', '.join(sorted(ids)[:30])}"
+        )
+    if len(countries) < 40:
+        raise RuntimeError(
+            f"Only {len(countries)} country features were returned; refusing to publish an incomplete map."
+        )
+
+    return {
+        "scenario_date": map_date,
+        "projection": "Web Mercator (world wrap at the antimeridian)",
+        "source": "CShapes 2.0",
+        "source_url": OFFICIAL_SOURCE,
+        "citation": CITATION,
+        "license": "CC BY-NC-SA 4.0 (data only; project code remains MIT)",
+        "country_count": len(countries),
+        "countries": countries,
+    }
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--date", default=os.environ.get("MAP_DATE", "1939-09-01"))
+    args = parser.parse_args()
+    if len(args.date) != 10 or args.date[4] != "-" or args.date[7] != "-":
+        parser.error("--date must use YYYY-MM-DD format")
+
+    try:
+        payload = build(args.date)
+        OUTPUT_FILE.parent.mkdir(parents=True, exist_ok=True)
+        with OUTPUT_FILE.open("w", encoding="utf-8") as file:
+            json.dump(payload, file, ensure_ascii=False, separators=(",", ":"))
+        size_kb = OUTPUT_FILE.stat().st_size / 1024.0
+        print(
+            f"Built data/world_1939.json: {payload['country_count']} countries, "
+            f"{size_kb:.1f} KiB, valid on {args.date}."
+        )
+        print("Resolved major countries:", ", ".join(
+            c["source_name"] for c in payload["countries"] if c["id"] in MAJOR_IDS
+        ))
+        return 0
+    except Exception as error:
+        print(f"Historical map build failed: {error}", file=sys.stderr)
+        return 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
