@@ -1,0 +1,200 @@
+extends RefCounted
+
+signal provinces_changed(provinces: Array, controllers: Dictionary)
+signal province_captured(province_id: String, province_name: String, controller_id: String)
+
+var provinces: Array = []
+var _province_by_id: Dictionary = {}
+var _controllers: Dictionary = {}
+var _countries_by_id: Dictionary = {}
+var _armies: Array = []
+var _war_checker: Callable
+
+
+func _init(countries: Array, armies: Array, war_checker: Callable) -> void:
+	_armies = armies
+	_war_checker = war_checker
+
+	for country in countries:
+		if country is Dictionary:
+			var country_id := str(country.get("id", ""))
+			_countries_by_id[country_id] = country
+
+	_load_provinces()
+
+
+func _load_provinces() -> void:
+	var file := FileAccess.open("res://data/provinces.json", FileAccess.READ)
+	if file == null:
+		push_error("Could not open data/provinces.json")
+		return
+
+	var parsed = JSON.parse_string(file.get_as_text())
+	if not parsed is Dictionary:
+		push_error("Province data JSON is invalid.")
+		return
+
+	provinces.clear()
+	_province_by_id.clear()
+	_controllers.clear()
+
+	for source in parsed.get("provinces", []):
+		if not source is Dictionary:
+			continue
+		var province: Dictionary = source.duplicate(true)
+		var coordinates: Array = province.get("center", [0, 0])
+		if coordinates.size() < 2:
+			continue
+		province["center"] = Vector2(float(coordinates[0]), float(coordinates[1]))
+		province["polygon_points"] = _read_polygon(province.get("polygon", []))
+		provinces.append(province)
+		var province_id := str(province.get("id", ""))
+		var country_id := str(province.get("country_id", ""))
+		_province_by_id[province_id] = province
+		_controllers[province_id] = country_id
+
+	provinces_changed.emit(provinces, get_controllers())
+
+
+func _read_polygon(raw_points: Array) -> PackedVector2Array:
+	var points := PackedVector2Array()
+	for raw_point in raw_points:
+		if raw_point is Array and raw_point.size() >= 2:
+			points.append(Vector2(float(raw_point[0]), float(raw_point[1])))
+	return points
+
+
+func get_controllers() -> Dictionary:
+	return _controllers.duplicate(true)
+
+
+func get_province(province_id: String) -> Dictionary:
+	return _province_by_id.get(province_id, {})
+
+
+func get_province_at(position: Vector2) -> Dictionary:
+	for index in range(provinces.size() - 1, -1, -1):
+		var province: Dictionary = provinces[index]
+		var polygon: PackedVector2Array = province.get("polygon_points", PackedVector2Array())
+		if polygon.size() >= 3 and Geometry2D.is_point_in_polygon(position, polygon):
+			return province
+	return {}
+
+
+func get_controller(province_id: String) -> String:
+	if not _province_by_id.has(province_id):
+		return ""
+	return str(_controllers.get(province_id, ""))
+
+
+func get_country_provinces(country_id: String) -> Array:
+	var result: Array = []
+	for province in provinces:
+		if str(province.get("country_id", "")) == country_id:
+			result.append(province)
+	return result
+
+
+func get_frontlines() -> Array:
+	var lines: Array = []
+	var seen: Dictionary = {}
+
+	for province in provinces:
+		var province_id := str(province.get("id", ""))
+		var country_id := str(province.get("country_id", ""))
+		var controller_id := get_controller(province_id)
+		var neighbors: Array = province.get("neighbors", [])
+
+		for neighbor_value in neighbors:
+			var neighbor_id := str(neighbor_value)
+			var ids: Array[String] = [province_id, neighbor_id]
+			ids.sort()
+			var key := "%s|%s" % [ids[0], ids[1]]
+			if seen.has(key) or not _province_by_id.has(neighbor_id):
+				continue
+			seen[key] = true
+
+			var neighbor: Dictionary = _province_by_id[neighbor_id]
+			var neighbor_country := str(neighbor.get("country_id", ""))
+			var neighbor_controller := get_controller(neighbor_id)
+			if controller_id == neighbor_controller:
+				continue
+
+			if not _war_checker.is_valid():
+				continue
+			if not _war_checker.call(country_id, neighbor_country):
+				continue
+
+			lines.append({
+				"from": province.get("center", Vector2.ZERO),
+				"to": neighbor.get("center", Vector2.ZERO),
+				"province_a": province_id,
+				"province_b": neighbor_id
+			})
+
+	return lines
+
+
+func check_captures() -> void:
+	for unit in _armies:
+		if not unit is Dictionary:
+			continue
+		if bool(unit.get("destroyed", false)) or bool(unit.get("in_battle", false)):
+			continue
+
+		var attacker_country := str(unit.get("country_id", ""))
+		var position: Vector2 = unit.get("position", Vector2.ZERO)
+		var province := get_province_at(position)
+		if province.is_empty():
+			continue
+
+		var province_id := str(province.get("id", ""))
+		var defender_country := str(province.get("country_id", ""))
+		var current_controller := get_controller(province_id)
+		if defender_country == attacker_country or current_controller == attacker_country:
+			continue
+		if not _war_checker.is_valid() or not _war_checker.call(attacker_country, defender_country):
+			continue
+		if _has_defenders_in_province(province):
+			continue
+
+		_controllers[province_id] = attacker_country
+		var province_name := str(province.get("name", province_id))
+		province_captured.emit(province_id, province_name, attacker_country)
+		provinces_changed.emit(provinces, get_controllers())
+
+
+func _has_defenders_in_province(province: Dictionary) -> bool:
+	var defender_country := str(province.get("country_id", ""))
+	var polygon: PackedVector2Array = province.get("polygon_points", PackedVector2Array())
+
+	for unit in _armies:
+		if not unit is Dictionary or bool(unit.get("destroyed", false)):
+			continue
+		if str(unit.get("country_id", "")) != defender_country:
+			continue
+		var unit_position: Vector2 = unit.get("position", Vector2.ZERO)
+		if polygon.size() >= 3 and Geometry2D.is_point_in_polygon(unit_position, polygon):
+			return true
+
+	return false
+
+
+func is_capital_captured(country_id: String) -> bool:
+	for province in provinces:
+		if str(province.get("country_id", "")) == country_id and bool(province.get("capital", false)):
+			return get_controller(str(province.get("id", ""))) != country_id
+	return false
+
+
+func get_control_summary(country_id: String) -> String:
+	var country_provinces := get_country_provinces(country_id)
+	if country_provinces.is_empty():
+		return ""
+
+	var captured := 0
+	for province in country_provinces:
+		if get_controller(str(province.get("id", ""))) != country_id:
+			captured += 1
+
+	return "%d/%d استان تحت کنترل دشمن" % [captured, country_provinces.size()]
