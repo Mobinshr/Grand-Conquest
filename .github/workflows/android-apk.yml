@@ -83,15 +83,15 @@ jobs:
 
           def read_value(name):
               headers = re.compile(
-                  r"(?m)^[ \\t]*(ANDROID_KEYSTORE_BASE64|ANDROID_KEYSTORE_PASSWORD|ANDROID_KEY_ALIAS|ANDROID_KEY_PASSWORD)[ \\t]*$"
+                  r"(?m)^[ \t]*(ANDROID_KEYSTORE_BASE64|ANDROID_KEYSTORE_PASSWORD|ANDROID_KEY_ALIAS|ANDROID_KEY_PASSWORD)[ \t]*$"
               )
-              current = re.search(rf"(?m)^[ \\t]*{re.escape(name)}[ \\t]*$", bundle)
+              current = re.search(rf"(?m)^[ \t]*{re.escape(name)}[ \t]*$", bundle)
               if not current:
                   raise SystemExit(f"Bundle is missing {name}")
               start = current.end()
-              if bundle[start:start + 2] == "\\r\\n":
+              if bundle[start:start + 2] == "\r\n":
                   start += 2
-              elif bundle[start:start + 1] == "\\n":
+              elif bundle[start:start + 1] == "\n":
                   start += 1
               following = headers.search(bundle, start)
               end = following.start() if following else len(bundle)
@@ -100,10 +100,9 @@ jobs:
                   raise SystemExit(f"Bundle has an empty {name}")
               return value
 
-          encoded = re.sub(r"\\s+", "", read_value("ANDROID_KEYSTORE_BASE64"))
+          encoded = re.sub(r"\s+", "", read_value("ANDROID_KEYSTORE_BASE64"))
           keystore = base64.b64decode(encoded, validate=True)
           if not keystore:
-              raise SystemExit("Decoded keystore is empty")
               raise SystemExit("Decoded keystore is empty")
 
           path = Path(os.environ["RUNNER_TEMP"]) / "mobin-apps-release.jks"
@@ -114,6 +113,12 @@ jobs:
               "ANDROID_KEY_ALIAS": read_value("ANDROID_KEY_ALIAS"),
               "ANDROID_KEY_PASSWORD": read_value("ANDROID_KEY_PASSWORD"),
           }
+          subprocess.run(
+              ["keytool", "-list", "-keystore", str(path),
+               "-storepass", values["ANDROID_KEYSTORE_PASSWORD"],
+               "-alias", values["ANDROID_KEY_ALIAS"]],
+              check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL
+          )
           subprocess.run(
               ["keytool", "-list", "-keystore", str(path),
                "-storepass", values["ANDROID_KEYSTORE_PASSWORD"],
