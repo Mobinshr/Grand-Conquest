@@ -49,21 +49,30 @@ ALIASES = {
     "france": "FRA",
     "french republic": "FRA",
     "germany": "GER",
+    "germany (prussia)": "GER",
+    "german empire": "GER",
     "german reich": "GER",
     "deutsches reich": "GER",
     "poland": "POL",
     "polish republic": "POL",
+    "republic of poland": "POL",
+    "poland (second republic)": "POL",
+    "second polish republic": "POL",
     "soviet union": "SOV",
     "ussr": "SOV",
     "u.s.s.r.": "SOV",
     "union of soviet socialist republics": "SOV",
+    "russia (soviet union)": "SOV",
     "italy": "ITA",
+    "italy/sardinia": "ITA",
     "kingdom of italy": "ITA",
     "spain": "ESP",
     "sweden": "SWE",
     "turkey": "TUR",
+    "turkey (ottoman empire)": "TUR",
     "republic of turkey": "TUR",
     "iran": "IRN",
+    "iran (persia)": "IRN",
     "persia": "IRN",
     "china": "CHN",
     "republic of china": "CHN",
@@ -322,9 +331,10 @@ def convert_feature(feature: dict[str, Any], seeds: dict[str, dict[str, Any]]) -
     }
 
 
-def build(map_date: str) -> dict[str, Any]:
-    seeds = load_seed()
-    source_features = fetch_features(map_date)
+def _convert_features(
+    source_features: list[dict[str, Any]],
+    seeds: dict[str, dict[str, Any]],
+) -> list[dict[str, Any]]:
     countries_by_id: dict[str, dict[str, Any]] = {}
     for feature in source_features:
         converted = convert_feature(feature, seeds)
@@ -342,17 +352,47 @@ def build(map_date: str) -> dict[str, Any]:
             if not existing.get("capital_position") and converted.get("capital_position"):
                 existing["capital_position"] = converted["capital_position"]
                 existing["label"] = converted["label"]
-
-    countries = sorted(
+    return sorted(
         countries_by_id.values(),
         key=lambda item: float(item.get("area", 0.0)),
         reverse=True,
     )
+
+
+def build(map_date: str) -> dict[str, Any]:
+    seeds = load_seed()
+    source_features = fetch_features(map_date)
+    countries = _convert_features(source_features, seeds)
     ids = {country["id"] for country in countries}
+    boundary_date = map_date
+    historical_note = "Country boundaries valid on the scenario start date."
+
+    # Some historical sovereignty tables record Poland's last pre-invasion
+    # boundary interval as ending on 31 August. If so, use the eve-of-invasion
+    # snapshot for the whole political map and state this explicitly.
     if "GER" not in ids or "POL" not in ids:
+        from datetime import date, timedelta
+        previous_date = (date.fromisoformat(map_date) - timedelta(days=1)).isoformat()
+        previous_countries = _convert_features(fetch_features(previous_date), seeds)
+        previous_ids = {country["id"] for country in previous_countries}
+        if "GER" in previous_ids and "POL" in previous_ids:
+            countries = previous_countries
+            ids = previous_ids
+            boundary_date = previous_date
+            historical_note = (
+                "The full boundary snapshot uses the eve-of-invasion date "
+                f"{previous_date}; the playable scenario begins on {map_date}."
+            )
+
+    if "GER" not in ids or "POL" not in ids:
+        names = sorted({
+            str((feature.get("properties") or {}).get("cntry_name", ""))
+            for feature in source_features
+        })
         raise RuntimeError(
             "The dated data did not resolve Germany and Poland to GER/POL. "
-            f"Resolved IDs include: {', '.join(sorted(ids)[:30])}"
+            f"Resolved IDs include: {', '.join(sorted(ids)[:30])}. "
+            f"Source names include: {', '.join(names[:90])}"
         )
     if len(countries) < 40:
         raise RuntimeError(
@@ -361,6 +401,8 @@ def build(map_date: str) -> dict[str, Any]:
 
     return {
         "scenario_date": map_date,
+        "boundary_date": boundary_date,
+        "historical_note": historical_note,
         "projection": "Web Mercator (world wrap at the antimeridian)",
         "source": "CShapes 2.0",
         "source_url": OFFICIAL_SOURCE,
@@ -369,7 +411,6 @@ def build(map_date: str) -> dict[str, Any]:
         "country_count": len(countries),
         "countries": countries,
     }
-
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
