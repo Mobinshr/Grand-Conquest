@@ -1,0 +1,251 @@
+extends RefCounted
+
+signal combat_event(message: String)
+signal country_captured(country_id: String, controller_id: String, controllers: Dictionary)
+
+const BATTLE_RANGE := 18.0
+const INFANTRY_ATTACK := 720
+const ARMOR_ATTACK := 950
+const INFANTRY_DEFENSE := 520
+const ARMOR_DEFENSE := 680
+
+var _countries_by_id: Dictionary = {}
+var _armies: Array = []
+var _controllers: Dictionary = {}
+var _war_pairs: Dictionary = {}
+var _battles: Dictionary = {}
+var _day_counter: int = 0
+
+
+func _init(countries: Array, armies: Array) -> void:
+	_armies = armies
+	for country in countries:
+		if not country is Dictionary:
+			continue
+		var country_id := str(country.get("id", ""))
+		if country_id.is_empty():
+			continue
+		_countries_by_id[country_id] = country
+		_controllers[country_id] = country_id
+
+	_load_starting_wars()
+
+
+func _load_starting_wars() -> void:
+	var file := FileAccess.open("res://data/wars.json", FileAccess.READ)
+	if file == null:
+		push_warning("Could not open data/wars.json; no starting wars loaded.")
+		return
+
+	var parsed = JSON.parse_string(file.get_as_text())
+	if not parsed is Dictionary:
+		push_warning("Starting war data is invalid.")
+		return
+
+	for pair in parsed.get("starting_wars", []):
+		if pair is Array and pair.size() >= 2:
+			_set_war(str(pair[0]), str(pair[1]), true)
+
+
+func _set_war(country_a: String, country_b: String, active: bool) -> void:
+	var ids: Array[String] = [country_a, country_b]
+	ids.sort()
+	var key := "%s|%s" % [ids[0], ids[1]]
+	_war_pairs[key] = active
+
+
+func is_at_war(country_a: String, country_b: String) -> bool:
+	var ids: Array[String] = [country_a, country_b]
+	ids.sort()
+	return bool(_war_pairs.get("%s|%s" % [ids[0], ids[1]], false))
+
+
+func get_country_controllers() -> Dictionary:
+	return _controllers.duplicate(true)
+
+
+func get_country_controller(country_id: String) -> String:
+	return str(_controllers.get(country_id, country_id))
+
+
+func advance_day(_day: int, _month: int, _year: int) -> void:
+	_day_counter += 1
+	_start_nearby_battles()
+
+	var battle_keys: Array = _battles.keys()
+	for key in battle_keys:
+		if _battles.has(key):
+			_resolve_battle_round(str(key))
+
+	check_conquests()
+
+
+func check_conquests() -> void:
+	for unit in _armies:
+		if not unit is Dictionary or bool(unit.get("destroyed", false)):
+			continue
+
+		var attacker_country := str(unit.get("country_id", ""))
+		var position: Vector2 = unit.get("position", Vector2.ZERO)
+
+		for target_id in _countries_by_id.keys():
+			var country_id := str(target_id)
+			if country_id == attacker_country:
+				continue
+			if get_country_controller(country_id) != country_id:
+				continue
+			if not is_at_war(attacker_country, country_id):
+				continue
+
+			var country: Dictionary = _countries_by_id[country_id]
+			var raw_capital: Array = country.get("capital_position", [])
+			if raw_capital.size() < 2:
+				continue
+
+			var capital := Vector2(float(raw_capital[0]), float(raw_capital[1]))
+			if position.distance_to(capital) > 12.0:
+				continue
+			if _has_living_defenders(country_id):
+				continue
+
+			_controllers[country_id] = attacker_country
+			var country_name := str(country.get("name", country_id))
+			var attacker_name := str(_countries_by_id.get(attacker_country, {}).get("name", attacker_country))
+			combat_event.emit("پایتخت %s سقوط کرد؛ اکنون تحت کنترل %s است." % [country_name, attacker_name])
+			country_captured.emit(country_id, attacker_country, get_country_controllers())
+			break
+
+
+func _start_nearby_battles() -> void:
+	for i in range(_armies.size()):
+		var first: Dictionary = _armies[i]
+		if bool(first.get("destroyed", false)) or bool(first.get("in_battle", false)):
+			continue
+
+		for j in range(i + 1, _armies.size()):
+			var second: Dictionary = _armies[j]
+			if bool(second.get("destroyed", false)) or bool(second.get("in_battle", false)):
+				continue
+
+			var first_country := str(first.get("country_id", ""))
+			var second_country := str(second.get("country_id", ""))
+			if first_country == second_country or not is_at_war(first_country, second_country):
+				continue
+
+			var first_position: Vector2 = first.get("position", Vector2.ZERO)
+			var second_position: Vector2 = second.get("position", Vector2.ZERO)
+			if first_position.distance_to(second_position) > BATTLE_RANGE:
+				continue
+
+			var first_id := str(first.get("id", ""))
+			var second_id := str(second.get("id", ""))
+			var ids: Array[String] = [first_id, second_id]
+			ids.sort()
+			var key := "%s|%s" % [ids[0], ids[1]]
+			if _battles.has(key):
+				continue
+
+			var attacker: Dictionary = first
+			var defender: Dictionary = second
+			if not bool(first.get("moving", false)) and bool(second.get("moving", false)):
+				attacker = second
+				defender = first
+
+			attacker["in_battle"] = true
+			defender["in_battle"] = true
+			_battles[key] = {
+				"attacker_id": str(attacker.get("id", "")),
+				"defender_id": str(defender.get("id", "")),
+				"rounds": 0,
+				"attacker_losses": 0,
+				"defender_losses": 0
+			}
+			combat_event.emit("درگیری آغاز شد: %s در برابر %s" % [
+				str(attacker.get("name", "یگان مهاجم")),
+				str(defender.get("name", "یگان مدافع"))
+			])
+
+
+func _resolve_battle_round(key: String) -> void:
+	var battle: Dictionary = _battles[key]
+	var attacker := _find_unit(str(battle.get("attacker_id", "")))
+	var defender := _find_unit(str(battle.get("defender_id", "")))
+
+	if attacker.is_empty() or defender.is_empty():
+		_end_battle(key, attacker, defender, false)
+		return
+
+	if bool(attacker.get("destroyed", false)) or bool(defender.get("destroyed", false)):
+		_end_battle(key, attacker, defender, false)
+		return
+
+	var attacker_type := str(attacker.get("type", "infantry"))
+	var defender_type := str(defender.get("type", "infantry"))
+	var damage_to_defender := ARMOR_ATTACK if attacker_type == "armor" else INFANTRY_ATTACK
+	var damage_to_attacker := ARMOR_DEFENSE if defender_type == "armor" else INFANTRY_DEFENSE
+
+	var old_attacker := int(attacker.get("strength", 0))
+	var old_defender := int(defender.get("strength", 0))
+	var new_attacker := maxi(0, old_attacker - damage_to_attacker)
+	var new_defender := maxi(0, old_defender - damage_to_defender)
+
+	attacker["strength"] = new_attacker
+	defender["strength"] = new_defender
+	battle["rounds"] = int(battle.get("rounds", 0)) + 1
+	battle["attacker_losses"] = int(battle.get("attacker_losses", 0)) + old_attacker - new_attacker
+	battle["defender_losses"] = int(battle.get("defender_losses", 0)) + old_defender - new_defender
+	_battles[key] = battle
+
+	if new_attacker <= 0 or new_defender <= 0:
+		_end_battle(key, attacker, defender, true)
+	else:
+		combat_event.emit("نبرد ادامه دارد؛ تلفات این روز: %s نفر مهاجم و %s نفر مدافع." % [
+			str(damage_to_attacker), str(damage_to_defender)
+		])
+
+
+func _end_battle(key: String, attacker: Dictionary, defender: Dictionary, report_result: bool) -> void:
+	var battle: Dictionary = _battles.get(key, {})
+	if not attacker.is_empty():
+		attacker["in_battle"] = false
+	if not defender.is_empty():
+		defender["in_battle"] = false
+
+	var attacker_alive := not attacker.is_empty() and int(attacker.get("strength", 0)) > 0
+	var defender_alive := not defender.is_empty() and int(defender.get("strength", 0)) > 0
+
+	if not attacker.is_empty() and not attacker_alive:
+		attacker["destroyed"] = true
+		attacker["moving"] = false
+	if not defender.is_empty() and not defender_alive:
+		defender["destroyed"] = true
+		defender["moving"] = false
+
+	if report_result and attacker_alive != defender_alive:
+		var winner: Dictionary = attacker if attacker_alive else defender
+		var loser: Dictionary = defender if attacker_alive else attacker
+		var attacker_losses := int(battle.get("attacker_losses", 0))
+		var defender_losses := int(battle.get("defender_losses", 0))
+		combat_event.emit("پایان نبرد؛ پیروز: %s. تلفات دو طرف: %s و %s نفر." % [
+			str(winner.get("name", "یگان باقی‌مانده")),
+			str(attacker_losses),
+			str(defender_losses)
+		])
+	elif report_result:
+		combat_event.emit("نبرد با نابودی هر دو یگان پایان یافت.")
+
+	_battles.erase(key)
+
+
+func _find_unit(unit_id: String) -> Dictionary:
+	for unit in _armies:
+		if str(unit.get("id", "")) == unit_id:
+			return unit
+	return {}
+
+
+func _has_living_defenders(country_id: String) -> bool:
+	for unit in _armies:
+		if str(unit.get("country_id", "")) == country_id and not bool(unit.get("destroyed", false)) and int(unit.get("strength", 0)) > 0:
+			return true
+	return false
