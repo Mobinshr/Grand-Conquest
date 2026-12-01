@@ -290,6 +290,7 @@ func _build_bottom_dock(parent: VBoxContainer) -> void:
     main_row.add_child(action_box)
 
     _country_picker_button = _make_button("کشورها", Vector2(76, 36))
+    _country_picker_button.toggle_mode = true
     _country_picker_button.pressed.connect(_toggle_country_picker)
     action_box.add_child(_country_picker_button)
 
