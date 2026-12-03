@@ -4,6 +4,7 @@ const ArmyManager = preload("res://scripts/army_manager.gd")
 const CombatManager = preload("res://scripts/combat_manager.gd")
 const MainScript = preload("res://scripts/main.gd")
 const ProvinceManager = preload("res://scripts/province_manager.gd")
+const AIManager = preload("res://scripts/ai_manager.gd")
 
 
 func _initialize() -> void:
@@ -119,7 +120,53 @@ func _run_tests() -> void:
     province_manager_test.check_captures()
     assert(province_manager_test.is_capital_captured("POL"), "Entering the Warsaw operational area after all defenders are gone should capture the capital area.")
 
-    print("Gameplay smoke tests passed: CShapes 1939 map, combat, casualties, operational-area capture, frontline and capital area.")
+    var ai_test_armies: Array = [
+        {
+            "id": "PLAYER-GER-1",
+            "country_id": "GER",
+            "position": Vector2(300.0, 100.0),
+            "target": Vector2.ZERO,
+            "moving": false,
+            "in_battle": false,
+            "destroyed": false
+        },
+        {
+            "id": "AI-POL-1",
+            "country_id": "POL",
+            "position": Vector2(400.0, 100.0),
+            "target": Vector2.ZERO,
+            "moving": false,
+            "in_battle": false,
+            "destroyed": false
+        }
+    ]
+    var ai_manager = AIManager.new(
+        ai_test_armies,
+        Callable(province_combat, "is_at_war")
+    )
+    assert(ai_manager.get_player_country_id() == "GER", "Germany must remain the configured player country.")
+    assert(ai_manager.is_country_ai_controlled("POL"), "Poland must be controlled by the initial AI.")
+    ai_manager.advance_day(2, 9, 1939)
+    assert(
+        not bool(ai_test_armies[1].get("moving", false)),
+        "The AI must respect its configured two-day thinking interval."
+    )
+    ai_manager.advance_day(3, 9, 1939)
+    assert(
+        bool(ai_test_armies[1].get("moving", false)),
+        "The Polish AI must issue a movement order toward an enemy at war."
+    )
+    assert(
+        not bool(ai_test_armies[0].get("moving", false)),
+        "The AI must not issue orders to the player-controlled German army."
+    )
+    var ai_target: Vector2 = ai_test_armies[1].get("target", Vector2.ZERO)
+    assert(
+        ai_target == Vector2(300.0, 100.0),
+        "The AI must target the nearest eligible enemy unit."
+    )
+
+    print("Gameplay smoke tests passed: CShapes 1939 map, combat, casualties, operational-area capture, frontlines, capital area and country AI.")
     quit(0)
 
 
