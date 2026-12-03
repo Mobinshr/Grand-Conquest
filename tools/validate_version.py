@@ -1,6 +1,5 @@
 from pathlib import Path
 import re
-import sys
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -32,78 +31,21 @@ readme = (ROOT / "README.md").read_text(encoding="utf-8")
 project_version = required(r'^config/version="([^"]+)"$', project, "project.godot version")
 export_version = required(r'^version/name="([^"]+)"$', preset, "Android export version")
 export_code = required(r'^version/code=(\d+)$', preset, "Android version code")
-ui_version = required(r'^const VERSION_TEXT := "([^"]+)"
+ui_version = required(r'^const VERSION_TEXT := "([^"]+)"$', main_script, "in-game version")
+menu_version = required(r'^const VERSION_TEXT := "([^"]+)"$', menu_script, "main menu version")
 readme_version = required(r'^## وضعیت نسخهٔ ([0-9.]+)', readme, "README version")
 readme_release_tag = readme_code_value(readme, "Release tag")
 readme_apk = readme_code_value(readme, "Release APK")
 
 digit_map = str.maketrans("۰۱۲۳۴۵۶۷۸۹", "0123456789")
 ui_version = ui_version.translate(digit_map)
+menu_version = menu_version.translate(digit_map)
 
 versions = {
     "project.godot": project_version,
     "Android export preset": export_version,
     "in-game UI": ui_version,
     "main menu UI": menu_version,
-    "README": readme_version,
-}
-if len(set(versions.values())) != 1:
-    details = ", ".join(f"{name}={value}" for name, value in versions.items())
-    raise SystemExit(f"Version mismatch: {details}")
-
-expected_tag = f"v{project_version}"
-expected_apk = f"grand-conquest-v{project_version}.apk"
-if readme_release_tag != expected_tag:
-    raise SystemExit(f"README release tag mismatch: expected {expected_tag}, got {readme_release_tag}")
-if readme_apk != expected_apk:
-    raise SystemExit(f"README APK filename mismatch: expected {expected_apk}, got {readme_apk}")
-
-if int(export_code) < 1:
-    raise SystemExit("Android version code must be a positive integer")
-
-print(f"Grand Conquest version metadata is consistent: {project_version} (versionCode {export_code}).")
-, main_script, "in-game version")
-menu_version = required(r'^const VERSION_TEXT := "([^"]+)"
-readme_version = required(r'^## وضعیت نسخهٔ ([0-9.]+)', readme, "README version")
-readme_release_tag = readme_code_value(readme, "Release tag")
-readme_apk = readme_code_value(readme, "Release APK")
-
-digit_map = str.maketrans("۰۱۲۳۴۵۶۷۸۹", "0123456789")
-ui_version = ui_version.translate(digit_map)
-
-versions = {
-    "project.godot": project_version,
-    "Android export preset": export_version,
-    "in-game UI": ui_version,
-    "README": readme_version,
-}
-if len(set(versions.values())) != 1:
-    details = ", ".join(f"{name}={value}" for name, value in versions.items())
-    raise SystemExit(f"Version mismatch: {details}")
-
-expected_tag = f"v{project_version}"
-expected_apk = f"grand-conquest-v{project_version}.apk"
-if readme_release_tag != expected_tag:
-    raise SystemExit(f"README release tag mismatch: expected {expected_tag}, got {readme_release_tag}")
-if readme_apk != expected_apk:
-    raise SystemExit(f"README APK filename mismatch: expected {expected_apk}, got {readme_apk}")
-
-if int(export_code) < 1:
-    raise SystemExit("Android version code must be a positive integer")
-
-print(f"Grand Conquest version metadata is consistent: {project_version} (versionCode {export_code}).")
-, menu_script, "main menu version")
-readme_version = required(r'^## وضعیت نسخهٔ ([0-9.]+)', readme, "README version")
-readme_release_tag = readme_code_value(readme, "Release tag")
-readme_apk = readme_code_value(readme, "Release APK")
-
-digit_map = str.maketrans("۰۱۲۳۴۵۶۷۸۹", "0123456789")
-ui_version = ui_version.translate(digit_map)
-
-versions = {
-    "project.godot": project_version,
-    "Android export preset": export_version,
-    "in-game UI": ui_version,
     "README": readme_version,
 }
 if len(set(versions.values())) != 1:
