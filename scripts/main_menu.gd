@@ -166,7 +166,7 @@ func _build_interface() -> void:
     footer.add_child(version)
 
 
-func _show_home() -> void:
+func _show_home(status_message: String = "") -> void:
     _clear_content()
     _add_section_title("منوی اصلی", "به Grand Conquest خوش آمدید")
 
@@ -178,7 +178,9 @@ func _show_home() -> void:
     _add_menu_button("دربارهٔ بازی", Callable(self, "_show_about"))
     _add_menu_button("خروج", Callable(self, "_exit_game"))
 
-    if continue_button.disabled:
+    if not status_message.is_empty():
+        _footer_label.text = status_message
+    elif continue_button.disabled:
         _footer_label.text = "ذخیرهٔ معتبر برای ادامه پیدا نشد؛ می‌توانید بازی جدیدی آغاز کنید."
     else:
         _footer_label.text = "یک ذخیرهٔ معتبر پیدا شد؛ می‌توانید بازی را از همان‌جا ادامه دهید."
@@ -202,7 +204,7 @@ func _show_settings() -> void:
     for option in SPEED_OPTIONS:
         _speed_picker.add_item(str(option["label"]), int(option["speed"]))
     var saved_speed := int(_settings.get_value("default_speed", 0))
-    for index in range(_speed_picker.item_count):
+    for index in range(_speed_picker.get_item_count()):
         if _speed_picker.get_item_id(index) == saved_speed:
             _speed_picker.select(index)
             break
@@ -291,16 +293,14 @@ func _start_new_game() -> void:
 
 func _begin_new_game() -> void:
     if _save_manager.has_save() and not _save_manager.delete_save():
-        _footer_label.text = "ذخیرهٔ قبلی حذف نشد؛ بازی جدید آغاز نشد."
-        _show_home()
+        _show_home("ذخیرهٔ قبلی حذف نشد؛ بازی جدید آغاز نشد.")
         return
     _launch_game(false)
 
 
 func _continue_game() -> void:
     if not _has_valid_save():
-        _footer_label.text = "ذخیره پیدا نشد یا قابل بازیابی نیست."
-        _show_home()
+        _show_home("ذخیره پیدا نشد یا قابل بازیابی نیست.")
         return
     _launch_game(true)
 
@@ -318,8 +318,7 @@ func _save_settings() -> void:
     _settings.set_value("auto_save", _auto_save_toggle.button_pressed)
     _settings.set_value("confirm_new_game", _confirm_new_game_toggle.button_pressed)
     if _settings.save():
-        _footer_label.text = "تنظیمات ذخیره شد."
-        _show_home()
+        _show_home("تنظیمات ذخیره شد.")
     else:
         _footer_label.text = "ذخیرهٔ تنظیمات انجام نشد."
 
