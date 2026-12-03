@@ -599,11 +599,11 @@ func _update_diplomacy_panel() -> void:
     if _diplomacy_manager == null or not is_instance_valid(_diplomacy_label):
         return
 
-    var player_country := _diplomacy_manager.player_country_id
+    var player_country: String = _diplomacy_manager.player_country_id
     var target_country := _selected_country_id
     var is_player_country := player_country == target_country
-    var at_war := _diplomacy_manager.is_at_war(player_country, target_country)
-    var truce_days := _diplomacy_manager.get_truce_days(player_country, target_country)
+    var at_war: bool = _diplomacy_manager.is_at_war(player_country, target_country)
+    var truce_days: int = _diplomacy_manager.get_truce_days(player_country, target_country)
 
     _diplomacy_label.text = _to_persian_digits(
         _diplomacy_manager.get_status_summary(player_country, target_country)
