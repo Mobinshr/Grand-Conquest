@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.0.4 - Main menu and game startup flow
+- Added a dedicated title screen with New Game, Continue, Settings, About and Exit actions.
+- Continue is enabled only when the local save contains all required game-state sections.
+- Added persistent settings for default simulation speed, daily autosave and new-game confirmation.
+- Starting a new game warns about and removes the previous single-slot save when confirmation is enabled.
+- Preserved the existing gameplay systems and versioned save format.
+
 ## 1.0.3 - Tactical command dashboard
 - Rebuilt the lower command dock into separate country, selected-unit and operations cards.
 - Added live strength and supply bars for land formations, plus a clearer operational status for selected units.
