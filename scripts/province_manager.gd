@@ -209,10 +209,14 @@ func get_movement_route(
 		var province: Dictionary = get_province(province_id)
 		route.append(province.get("center", destination))
 
-	if route.is_empty() or (route[route.size() - 1] as Vector2).distance_to(destination) > 0.5:
+	if route.is_empty():
 		route.append(destination)
 	else:
-		route[route.size() - 1] = destination
+		var last_waypoint: Vector2 = route[route.size() - 1]
+		if last_waypoint.distance_to(destination) > 0.5:
+			route.append(destination)
+		else:
+			route[route.size() - 1] = destination
 	return route
 
 
