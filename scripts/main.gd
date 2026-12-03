@@ -17,7 +17,7 @@ const MONTH_NAMES: Array[String] = [
     "ژوئیه", "اوت", "سپتامبر", "اکتبر", "نوامبر", "دسامبر"
 ]
 
-const VERSION_TEXT := "۱.۰.۲"
+const VERSION_TEXT := "۱.۰.۳"
 
 var _countries: Array = []
 var _country_by_id: Dictionary = {}
@@ -54,6 +54,12 @@ var _diplomacy_war_button: Button
 var _save_button: Button
 var _load_button: Button
 var _speed_buttons: Array[Button] = []
+var _army_status_label: Label
+var _army_strength_bar: ProgressBar
+var _army_supply_bar: ProgressBar
+var _army_strength_value_label: Label
+var _army_supply_value_label: Label
+var _army_supply_row: HBoxContainer
 
 
 func _ready() -> void:
@@ -332,25 +338,29 @@ func _build_country_picker(parent: VBoxContainer) -> void:
 
 
 func _build_bottom_dock(parent: VBoxContainer) -> void:
-    var panel := _make_panel(Color("#12263a"), Color("#46627b"))
-    panel.custom_minimum_size = Vector2(0, 136)
+    var panel := _make_panel(Color("#102337"), Color("#486782"))
+    panel.custom_minimum_size = Vector2(0, 142)
     parent.add_child(panel)
 
     var outer := VBoxContainer.new()
-    outer.add_theme_constant_override("separation", 4)
+    outer.add_theme_constant_override("separation", 5)
     panel.add_child(outer)
 
     var main_row := HBoxContainer.new()
-    main_row.add_theme_constant_override("separation", 10)
+    main_row.add_theme_constant_override("separation", 8)
+    main_row.size_flags_vertical = Control.SIZE_EXPAND_FILL
     outer.add_child(main_row)
 
-    var country_box := VBoxContainer.new()
-    country_box.custom_minimum_size = Vector2(220, 0)
-    country_box.size_flags_vertical = Control.SIZE_EXPAND_FILL
-    country_box.add_theme_constant_override("separation", 1)
-    main_row.add_child(country_box)
+    # Country intelligence card
+    var country_card := _make_panel(Color("#0d2032"), Color("#35536c"))
+    country_card.custom_minimum_size = Vector2(218, 0)
+    main_row.add_child(country_card)
 
-    var country_caption := _make_label("کشور انتخاب‌شده", 9, Color("#a1b7c8"))
+    var country_box := VBoxContainer.new()
+    country_box.add_theme_constant_override("separation", 1)
+    country_card.add_child(country_box)
+
+    var country_caption := _make_label("اطلاعات کشور", 9, Color("#d6b77d"))
     country_caption.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
     country_box.add_child(country_caption)
 
@@ -358,83 +368,144 @@ func _build_bottom_dock(parent: VBoxContainer) -> void:
     _country_name_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
     country_box.add_child(_country_name_label)
 
-    var country_details := HBoxContainer.new()
-    country_details.add_theme_constant_override("separation", 8)
-    country_box.add_child(country_details)
+    _capital_label = _make_label("پایتخت: —", 9, Color("#c1d0dc"))
+    _capital_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+    country_box.add_child(_capital_label)
 
-    _capital_label = _make_label("پایتخت: —", 10, Color("#c1d0dc"))
-    _capital_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-    country_details.add_child(_capital_label)
-
-    _economy_label = _make_label("آذوقه —  •  سوخت —  •  نیروی انسانی —", 8, Color("#9eb8a8"))
+    _economy_label = _make_label("آذوقه —  •  سوخت —  •  نیروی انسانی —", 8, Color("#9fc4ac"))
+    _economy_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
     country_box.add_child(_economy_label)
+
     _diplomacy_label = _make_label("رابطهٔ دیپلماتیک: —", 8, Color("#b7c5d6"))
+    _diplomacy_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
     country_box.add_child(_diplomacy_label)
 
     var divider := VSeparator.new()
     main_row.add_child(divider)
 
+    # Selected unit card with at-a-glance combat and supply indicators
+    var army_card := _make_panel(Color("#0d2032"), Color("#35536c"))
+    army_card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+    main_row.add_child(army_card)
+
     var army_box := VBoxContainer.new()
-    army_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-    army_box.add_theme_constant_override("separation", 1)
-    main_row.add_child(army_box)
+    army_box.add_theme_constant_override("separation", 2)
+    army_card.add_child(army_box)
 
-    _army_name_label = _make_label("هیچ یگانی انتخاب نشده", 13, Color("#f0dfbd"))
-    army_box.add_child(_army_name_label)
+    var army_header := HBoxContainer.new()
+    army_header.add_theme_constant_override("separation", 7)
+    army_box.add_child(army_header)
 
-    _army_details_label = _make_label("برای انتخاب یگان، نشان آن را روی نقشه لمس کنید", 10, Color("#a9bdce"))
+    _army_name_label = _make_label("هیچ یگانی انتخاب نشده", 12, Color("#f0dfbd"))
+    _army_name_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+    _army_name_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+    army_header.add_child(_army_name_label)
+
+    _army_status_label = _make_label("بدون یگان", 8, Color("#9eb2c2"))
+    _army_status_label.custom_minimum_size = Vector2(72, 0)
+    _army_status_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+    army_header.add_child(_army_status_label)
+
+    _army_details_label = _make_label("برای انتخاب یگان، نشان آن را روی نقشه لمس کنید", 9, Color("#a9bdce"))
+    _army_details_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
     army_box.add_child(_army_details_label)
 
-    var action_box := HBoxContainer.new()
-    action_box.add_theme_constant_override("separation", 4)
-    main_row.add_child(action_box)
+    var strength_row := HBoxContainer.new()
+    strength_row.add_theme_constant_override("separation", 6)
+    army_box.add_child(strength_row)
 
-    _country_picker_button = _make_button("کشورها", Vector2(76, 36))
+    var strength_caption := _make_label("قدرت", 8, Color("#a9bdce"))
+    strength_caption.custom_minimum_size = Vector2(36, 0)
+    strength_row.add_child(strength_caption)
+
+    _army_strength_bar = _make_progress_bar(Color("#d1ac6e"))
+    strength_row.add_child(_army_strength_bar)
+
+    _army_strength_value_label = _make_label("—", 8, Color("#e6d3ad"))
+    _army_strength_value_label.custom_minimum_size = Vector2(48, 0)
+    _army_strength_value_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+    strength_row.add_child(_army_strength_value_label)
+
+    _army_supply_row = HBoxContainer.new()
+    _army_supply_row.add_theme_constant_override("separation", 6)
+    army_box.add_child(_army_supply_row)
+
+    var supply_caption := _make_label("تدارکات", 8, Color("#a9bdce"))
+    supply_caption.custom_minimum_size = Vector2(36, 0)
+    _army_supply_row.add_child(supply_caption)
+
+    _army_supply_bar = _make_progress_bar(Color("#69b9a2"))
+    _army_supply_row.add_child(_army_supply_bar)
+
+    _army_supply_value_label = _make_label("—", 8, Color("#a8d7c6"))
+    _army_supply_value_label.custom_minimum_size = Vector2(48, 0)
+    _army_supply_value_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+    _army_supply_row.add_child(_army_supply_value_label)
+
+    # Operations are grouped into two short rows to avoid one crowded toolbar.
+    var action_card := _make_panel(Color("#0d2032"), Color("#35536c"))
+    action_card.custom_minimum_size = Vector2(360, 0)
+    main_row.add_child(action_card)
+
+    var action_column := VBoxContainer.new()
+    action_column.add_theme_constant_override("separation", 4)
+    action_card.add_child(action_column)
+
+    var action_row_primary := HBoxContainer.new()
+    action_row_primary.add_theme_constant_override("separation", 3)
+    action_column.add_child(action_row_primary)
+
+    _country_picker_button = _make_button("کشورها", Vector2(62, 32))
     _country_picker_button.toggle_mode = true
     _country_picker_button.pressed.connect(_toggle_country_picker)
-    action_box.add_child(_country_picker_button)
+    action_row_primary.add_child(_country_picker_button)
 
-    _diplomacy_improve_button = _make_button("بهبود رابطه", Vector2(88, 36))
+    _diplomacy_improve_button = _make_button("بهبود رابطه", Vector2(82, 32))
     _diplomacy_improve_button.pressed.connect(_on_improve_relations_pressed)
-    action_box.add_child(_diplomacy_improve_button)
+    action_row_primary.add_child(_diplomacy_improve_button)
 
-    _diplomacy_war_button = _make_button("اعلان جنگ", Vector2(88, 36))
+    _diplomacy_war_button = _make_button("اعلان جنگ", Vector2(76, 32))
     _diplomacy_war_button.pressed.connect(_on_toggle_diplomacy_pressed)
-    action_box.add_child(_diplomacy_war_button)
+    action_row_primary.add_child(_diplomacy_war_button)
 
-    _save_button = _make_button("ذخیره", Vector2(62, 36))
+    _save_button = _make_button("ذخیره", Vector2(50, 32))
     _save_button.pressed.connect(_on_save_game_pressed)
-    action_box.add_child(_save_button)
+    action_row_primary.add_child(_save_button)
 
-    _load_button = _make_button("بارگذاری", Vector2(68, 36))
+    _load_button = _make_button("بارگذاری", Vector2(58, 32))
     _load_button.pressed.connect(_on_load_game_pressed)
-    action_box.add_child(_load_button)
+    action_row_primary.add_child(_load_button)
 
-    var clear_button := _make_button("لغو یگان", Vector2(76, 36))
+    var action_row_map := HBoxContainer.new()
+    action_row_map.add_theme_constant_override("separation", 4)
+    action_column.add_child(action_row_map)
+
+    var clear_button := _make_button("لغو انتخاب", Vector2(76, 32))
     clear_button.pressed.connect(_clear_unit_selection)
-    action_box.add_child(clear_button)
+    action_row_map.add_child(clear_button)
 
-    var zoom_in := _make_button("+", Vector2(37, 36))
+    var zoom_in := _make_button("+", Vector2(34, 32))
     zoom_in.pressed.connect(func(): _world_map.zoom_by(1.2))
-    action_box.add_child(zoom_in)
+    action_row_map.add_child(zoom_in)
 
-    var zoom_out := _make_button("−", Vector2(37, 36))
+    var zoom_out := _make_button("−", Vector2(34, 32))
     zoom_out.pressed.connect(func(): _world_map.zoom_by(0.83))
-    action_box.add_child(zoom_out)
+    action_row_map.add_child(zoom_out)
 
-    var reset := _make_button("مرکز", Vector2(58, 36))
+    var reset := _make_button("مرکز نقشه", Vector2(76, 32))
     reset.pressed.connect(_world_map.reset_view)
-    action_box.add_child(reset)
+    action_row_map.add_child(reset)
 
     var status_row := HBoxContainer.new()
     status_row.add_theme_constant_override("separation", 10)
     outer.add_child(status_row)
 
     _province_name_label = _make_label("استان: —", 9, Color("#c4d2dd"))
-    _province_name_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+    _province_name_label.custom_minimum_size = Vector2(110, 0)
     status_row.add_child(_province_name_label)
 
     _province_control_label = _make_label("کنترل‌کننده: —", 9, Color("#a8bdce"))
+    _province_control_label.custom_minimum_size = Vector2(130, 0)
     status_row.add_child(_province_control_label)
 
     _command_label = _make_label("برای بررسی نقشه یک کشور، استان یا یگان را انتخاب کنید.", 9, Color("#e0c58f"))
@@ -443,10 +514,9 @@ func _build_bottom_dock(parent: VBoxContainer) -> void:
     status_row.add_child(_command_label)
 
     _battle_log_label = _make_label("جنگ فعال: آلمان – لهستان", 9, Color("#e4a18e"))
-    _battle_log_label.custom_minimum_size = Vector2(210, 0)
+    _battle_log_label.custom_minimum_size = Vector2(205, 0)
     _battle_log_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
     status_row.add_child(_battle_log_label)
-
 
 func _build_status(parent: VBoxContainer) -> void:
     var row := HBoxContainer.new()
@@ -566,13 +636,20 @@ func _update_special_force_panel() -> void:
     var mission := "در حال حرکت" if bool(force.get("moving", false)) else (
         "گشت فعال" if str(force.get("mission", "reserve")) != "reserve" else "ذخیره"
     )
-    _army_details_label.text = "%s  •  قدرت %s  •  %s %s" % [
-        quantity_label,
-        _to_persian_digits(str(strength)),
-        _to_persian_digits(str(quantity)),
-        mission
-    ]
 
+    _army_details_label.text = "%s %s  •  توان رزمی %s" % [
+        _to_persian_digits(str(quantity)),
+        quantity_label,
+        _to_persian_digits(str(strength))
+    ]
+    _army_status_label.text = mission
+    _army_status_label.add_theme_color_override(
+        "font_color",
+        Color("#e1c17d") if bool(force.get("moving", false)) else Color("#8fc8b5")
+    )
+    _army_strength_bar.value = clampf(float(strength) / 1200.0 * 100.0, 0.0, 100.0)
+    _army_strength_value_label.text = _to_persian_digits(str(strength))
+    _army_supply_row.visible = false
 
 func _on_air_naval_event(message: String) -> void:
     _battle_log_label.text = message
@@ -808,16 +885,29 @@ func _update_army_panel() -> void:
             _army_manager.clear_selection()
             _army_name_label.text = "یگان انتخاب‌شده از بین رفت"
             _army_details_label.text = "این یگان در نبرد منهدم شده است"
+            _army_status_label.text = "منهدم‌شده"
+            _army_status_label.add_theme_color_override("font_color", Color("#e49b8e"))
+            _army_strength_bar.value = 0.0
+            _army_supply_bar.value = 0.0
+            _army_strength_value_label.text = "۰"
+            _army_supply_value_label.text = "۰٪"
+            _army_supply_row.visible = true
             return
         _army_name_label.text = "هیچ یگانی انتخاب نشده"
         _army_details_label.text = "برای انتخاب یگان، نشان آن را روی نقشه لمس کنید"
+        _army_status_label.text = "بدون یگان"
+        _army_status_label.add_theme_color_override("font_color", Color("#9eb2c2"))
+        _army_strength_bar.value = 0.0
+        _army_supply_bar.value = 0.0
+        _army_strength_value_label.text = "—"
+        _army_supply_value_label.text = "—"
+        _army_supply_row.visible = true
         return
 
     _army_name_label.text = str(unit.get("name", "یگان"))
     var strength := int(unit.get("strength", 0))
     var unit_country := str(unit.get("country_id", ""))
     var country_name := str(_country_by_id.get(unit_country, {}).get("name", unit_country))
-    var strength_text := _to_persian_digits(str(strength))
     var status_text := "در نبرد" if bool(unit.get("in_battle", false)) else (
         "در حال حرکت" if bool(unit.get("moving", false)) else "منتظر فرمان"
     )
@@ -825,21 +915,27 @@ func _update_army_panel() -> void:
     var supply_state := "خارج شبکه" if not bool(unit.get("supply_covered", false)) else (
         "متصل" if bool(unit.get("supply_connected", false)) else "قطع"
     )
-    status_text += "  •  تدارکات %s٪ %s" % [
-        _to_persian_digits(str(supply_percent)),
-        supply_state
-    ]
-    _army_details_label.text = "%s  •  %s نفر  •  %s" % [
+
+    _army_details_label.text = "%s  •  %s نفر" % [
         country_name,
-        strength_text,
-        status_text
+        _to_persian_digits(str(strength))
     ]
+    _army_status_label.text = status_text
+    var status_color := Color("#e49b8e") if bool(unit.get("in_battle", false)) else (
+        Color("#e1c17d") if bool(unit.get("moving", false)) else Color("#8fc8b5")
+    )
+    _army_status_label.add_theme_color_override("font_color", status_color)
+
+    _army_strength_bar.value = clampf(float(strength) / 15000.0 * 100.0, 0.0, 100.0)
+    _army_strength_value_label.text = _to_persian_digits(str(strength))
+    _army_supply_bar.value = float(supply_percent)
+    _army_supply_value_label.text = "%s٪" % _to_persian_digits(str(supply_percent))
+    _army_supply_row.visible = true
 
     if bool(unit.get("in_battle", false)):
         _command_label.text = "یگان درگیر نبرد است؛ نتیجه با گذر روزهای بازی مشخص می‌شود."
     elif bool(unit.get("moving", false)):
         _command_label.text = "یگان در مسیر مناطق عملیاتی به سمت مقصد حرکت می‌کند."
-
 
 func _on_province_selected(province_id: String) -> void:
     var province: Dictionary = _province_manager.get_province(province_id)
@@ -984,6 +1080,27 @@ func _button_style(background: Color, border: Color) -> StyleBoxFlat:
     style.content_margin_top = 5
     style.content_margin_bottom = 5
     return style
+
+
+func _make_progress_bar(fill_color: Color) -> ProgressBar:
+    var progress := ProgressBar.new()
+    progress.min_value = 0.0
+    progress.max_value = 100.0
+    progress.value = 0.0
+    progress.show_percentage = false
+    progress.custom_minimum_size = Vector2(90, 8)
+    progress.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+
+    var track := StyleBoxFlat.new()
+    track.bg_color = Color("#071522")
+    track.set_corner_radius_all(4)
+    progress.add_theme_stylebox_override("background", track)
+
+    var fill := StyleBoxFlat.new()
+    fill.bg_color = fill_color
+    fill.set_corner_radius_all(4)
+    progress.add_theme_stylebox_override("fill", fill)
+    return progress
 
 
 func _make_panel(background: Color, border: Color) -> PanelContainer:
