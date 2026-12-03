@@ -4,6 +4,8 @@ signal country_selected(country_id: String)
 signal unit_selected(unit_id: String)
 signal map_tapped(map_position: Vector2)
 signal province_selected(province_id: String)
+signal special_force_selected(force_type: String, force_id: String)
+signal special_force_destination_tapped(map_position: Vector2)
 
 const MAP_SIZE := Vector2(1000.0, 500.0)
 const WRAP_OFFSETS: Array[float] = [-1000.0, 0.0, 1000.0]
@@ -15,10 +17,14 @@ var _country_controllers: Dictionary = {}
 var _provinces: Array = []
 var _province_controllers: Dictionary = {}
 var _frontlines: Array = []
+var _air_wings: Array = []
+var _fleets: Array = []
 
 var selected_province_id: String = ""
 var selected_country_id: String = "GER"
 var selected_unit_id: String = ""
+var selected_force_type: String = ""
+var selected_force_id: String = ""
 
 var _zoom: float = 1.0
 var _camera_offset := Vector2.ZERO
@@ -57,6 +63,22 @@ func set_selected_province(province_id: String) -> void:
 func set_armies(value: Array, selected_id: String) -> void:
     _armies = value
     selected_unit_id = selected_id
+    if not selected_id.is_empty():
+        selected_force_type = ""
+        selected_force_id = ""
+    queue_redraw()
+
+
+func set_air_naval_forces(
+    air_wings: Array,
+    fleets: Array,
+    force_type: String,
+    force_id: String
+) -> void:
+    _air_wings = air_wings
+    _fleets = fleets
+    selected_force_type = force_type
+    selected_force_id = force_id
     queue_redraw()
 
 
@@ -88,6 +110,7 @@ func _draw() -> void:
     _draw_provinces()
     _draw_frontlines()
     _draw_armies()
+    _draw_air_naval_forces()
 
 
 # ---------------------------------------------------------------------------
@@ -429,6 +452,74 @@ func _draw_armies() -> void:
             )
 
 
+
+func _draw_air_naval_forces() -> void:
+    _draw_special_force_list(_air_wings, "air")
+    _draw_special_force_list(_fleets, "naval")
+
+
+func _draw_special_force_list(forces: Array, force_type: String) -> void:
+    var marker_color := Color("#63b7d7") if force_type == "air" else Color("#55b9a2")
+    var symbol := "A" if force_type == "air" else "N"
+
+    for force in forces:
+        if not force is Dictionary or bool(force.get("destroyed", false)):
+            continue
+
+        var force_id := str(force.get("id", ""))
+        var position: Vector2 = force.get("position", Vector2.ZERO)
+        var point := _map_to_screen(position)
+
+        if bool(force.get("moving", false)):
+            var target: Vector2 = force.get("target", position)
+            draw_line(point, _map_to_screen(target), marker_color.lightened(0.25), 2.0, true)
+            draw_circle(_map_to_screen(target), 7.0, Color(marker_color, 0.18))
+
+        if force_type == selected_force_type and force_id == selected_force_id:
+            draw_circle(point, 19.0, Color(0.96, 0.83, 0.55, 0.24))
+            draw_arc(point, 19.0, 0.0, TAU, 32, Color("#ffdf9a"), 2.0, true)
+
+        var marker := PackedVector2Array([
+            point + Vector2(0.0, -11.0),
+            point + Vector2(10.0, 0.0),
+            point + Vector2(0.0, 11.0),
+            point + Vector2(-10.0, 0.0)
+        ])
+        draw_colored_polygon(marker, Color("#071522"))
+        draw_colored_polygon(
+            PackedVector2Array([
+                point + Vector2(0.0, -8.0),
+                point + Vector2(7.0, 0.0),
+                point + Vector2(0.0, 8.0),
+                point + Vector2(-7.0, 0.0)
+            ]),
+            marker_color
+        )
+        draw_string(
+            ThemeDB.fallback_font,
+            point + Vector2(-4.0, 4.0),
+            symbol,
+            HORIZONTAL_ALIGNMENT_LEFT,
+            10.0,
+            10,
+            Color("#10202d")
+        )
+
+        if _zoom >= 0.9:
+            var label := str(force.get("short", force.get("name", "")))
+            var label_rect := Rect2(point + Vector2(11.0, -8.0), Vector2(64.0, 16.0))
+            draw_rect(label_rect, Color(0.04, 0.08, 0.13, 0.88))
+            draw_string(
+                ThemeDB.fallback_font,
+                label_rect.position + Vector2(3.0, 12.0),
+                label,
+                HORIZONTAL_ALIGNMENT_LEFT,
+                60.0,
+                9,
+                Color("#f0f3f6")
+            )
+
+
 func _polygon_from_data(raw_points: Array) -> PackedVector2Array:
     var result := PackedVector2Array()
     for raw_point in raw_points:
@@ -531,8 +622,27 @@ func _handle_map_tap(screen_point: Vector2) -> void:
             unit_selected.emit(str(unit.get("id", "")))
             return
 
+    for force in _fleets:
+        if not force is Dictionary or bool(force.get("destroyed", false)):
+            continue
+        var fleet_position: Vector2 = force.get("position", Vector2.ZERO)
+        if _map_to_screen(fleet_position).distance_to(screen_point) <= 16.0:
+            special_force_selected.emit("naval", str(force.get("id", "")))
+            return
+
+    for force in _air_wings:
+        if not force is Dictionary or bool(force.get("destroyed", false)):
+            continue
+        var air_position: Vector2 = force.get("position", Vector2.ZERO)
+        if _map_to_screen(air_position).distance_to(screen_point) <= 16.0:
+            special_force_selected.emit("air", str(force.get("id", "")))
+            return
+
     if not selected_unit_id.is_empty():
         map_tapped.emit(map_point)
+        return
+    if not selected_force_id.is_empty():
+        special_force_destination_tapped.emit(map_point)
         return
 
     for index in range(_provinces.size() - 1, -1, -1):
