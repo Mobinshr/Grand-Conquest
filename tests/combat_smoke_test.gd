@@ -337,6 +337,43 @@ func _run_tests() -> void:
         "Only connected armies must consume national supply and fuel reserves."
     )
 
+    var full_supply_move_manager = ArmyManager.new()
+    var low_supply_move_manager = ArmyManager.new()
+    var full_supply_move_unit := _find_unit(full_supply_move_manager.armies, "GER-INF-1")
+    var low_supply_move_unit := _find_unit(low_supply_move_manager.armies, "GER-INF-1")
+    full_supply_move_unit["supply_level"] = 1.0
+    low_supply_move_unit["supply_level"] = 0.0
+    var route_for_speed: Array = province_manager.get_movement_route(
+        movement_start,
+        routed_destination,
+        "GER"
+    )
+    assert(not route_for_speed.is_empty(), "A connected route must exist for movement-supply comparison.")
+    full_supply_move_manager.select_unit("GER-INF-1")
+    low_supply_move_manager.select_unit("GER-INF-1")
+    assert(
+        full_supply_move_manager.issue_move(routed_destination, route_for_speed)
+        and low_supply_move_manager.issue_move(routed_destination, route_for_speed),
+        "Both supply test units must accept the same route."
+    )
+    full_supply_move_manager.tick(0.5)
+    low_supply_move_manager.tick(0.5)
+    var full_supply_position: Vector2 = _find_unit(
+        full_supply_move_manager.armies,
+        "GER-INF-1"
+    ).get("position", movement_start)
+    var low_supply_position: Vector2 = _find_unit(
+        low_supply_move_manager.armies,
+        "GER-INF-1"
+    ).get("position", movement_start)
+    assert(
+        full_supply_position.distance_to(movement_start)
+        > low_supply_position.distance_to(movement_start) + 1.0,
+        "A fully supplied army must move faster than an otherwise identical unsupplied army."
+    )
+
+    print("Checkpoint: logistics movement-speed checks passed")
+
     var supplied_battle_armies: Array = [
         {
             "id": "GER-FULL",
