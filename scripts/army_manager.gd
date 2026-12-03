@@ -4,6 +4,8 @@ signal armies_changed(armies: Array, selected_id: String)
 
 var armies: Array = []
 var selected_id: String = ""
+var _visual_update_elapsed: float = 0.0
+const VISUAL_UPDATE_INTERVAL: float = 1.0 / 20.0
 
 
 func _init() -> void:
@@ -85,6 +87,7 @@ func issue_move(destination: Vector2, route_points: Array = []) -> bool:
 
 func tick(delta: float) -> void:
     var changed := false
+    var movement_finished := false
 
     for unit in armies:
         if bool(unit.get("destroyed", false)) or bool(unit.get("in_battle", false)):
@@ -127,13 +130,16 @@ func tick(delta: float) -> void:
         unit["moving"] = not route.is_empty()
         if route.is_empty():
             unit["target"] = current
+            movement_finished = true
         changed = true
 
     if changed:
-        armies_changed.emit(armies, selected_id)
-
-
-
+        _visual_update_elapsed += maxf(delta, 0.0)
+        # Keep simulation movement frame-based, but cap full map redraws to
+        # 20 Hz. A completed movement is published immediately.
+        if _visual_update_elapsed >= VISUAL_UPDATE_INTERVAL or movement_finished:
+            _visual_update_elapsed = 0.0
+            armies_changed.emit(armies, selected_id)
 
 func get_save_state() -> Dictionary:
     var saved_units: Array = []
