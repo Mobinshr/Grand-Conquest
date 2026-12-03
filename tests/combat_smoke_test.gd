@@ -511,8 +511,6 @@ func _run_tests() -> void:
     )
     print("Checkpoint: air and naval movement, reserve posture and domain combat checks passed")
 
-    print("Checkpoint: air and naval movement, reserve posture and domain combat checks passed")
-
     var diplomacy_armies: Array = [
         {
             "id": "GER-DIPLOMACY-TEST",
@@ -571,6 +569,18 @@ func _run_tests() -> void:
         bool(diplomacy_armies[0].get("in_battle", false))
         and bool(diplomacy_armies[1].get("in_battle", false)),
         "The two test armies must be locked in combat before the peace test."
+    )
+    var active_battle_snapshot: Dictionary = diplomacy_combat.get_save_state()
+    var battle_restore_armies: Array = diplomacy_armies.duplicate(true)
+    var battle_restore_combat = CombatManager.new(
+        historical_countries,
+        battle_restore_armies
+    )
+    assert(
+        battle_restore_combat.load_save_state(active_battle_snapshot)
+        and bool(battle_restore_armies[0].get("in_battle", false))
+        and bool(battle_restore_armies[1].get("in_battle", false)),
+        "A save containing an active battle must restore both combat locks."
     )
     assert(
         diplomacy_manager.offer_peace("GER", "POL"),
@@ -752,6 +762,37 @@ func _run_tests() -> void:
         save_manager.delete_save() and not save_manager.has_save(),
         "The persistence test must clean up its temporary save file."
     )
+    var corrupt_save_manager = SaveManager.new("user://grand-conquest-corrupt-save-test.json")
+    var corrupt_file := FileAccess.open(
+        "user://grand-conquest-corrupt-save-test.json",
+        FileAccess.WRITE
+    )
+    assert(corrupt_file != null, "The corrupt-save test file must be writable.")
+    corrupt_file.store_string("{ this is not valid JSON")
+    corrupt_file.close()
+    assert(
+        str(corrupt_save_manager.load_game().get("error", "")) == "save_invalid_json",
+        "Corrupt save files must be rejected with an explicit validation error."
+    )
+    assert(corrupt_save_manager.delete_save(), "The corrupt test file must be removable.")
+
+    var incompatible_save_manager = SaveManager.new("user://grand-conquest-incompatible-save-test.json")
+    var incompatible_file := FileAccess.open(
+        "user://grand-conquest-incompatible-save-test.json",
+        FileAccess.WRITE
+    )
+    assert(incompatible_file != null, "The incompatible-save test file must be writable.")
+    incompatible_file.store_string(JSON.stringify({
+        "game_id": "grand-conquest",
+        "format_version": 99,
+        "state": save_payload
+    }))
+    incompatible_file.close()
+    assert(
+        str(incompatible_save_manager.load_game().get("error", "")) == "save_version_unsupported",
+        "Unknown save format versions must be rejected instead of partially loaded."
+    )
+    assert(incompatible_save_manager.delete_save(), "The incompatible test file must be removable.")
     print("Checkpoint: versioned save file, clock, armies, combat, provinces, economy, AI, diplomacy and air/naval state restored successfully")
 
     print("Gameplay smoke tests passed: historical map, land combat and movement, AI, economy, logistics, air/naval operations, diplomacy and full save/load round trip.")
