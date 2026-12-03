@@ -171,5 +171,5 @@ func get_country_summary(country_id: String) -> String:
     return "آذوقه %s  •  سوخت %s  •  نیروی انسانی %s" % [
         str(roundi(float(stockpiles.get("supplies", 0.0)))),
         str(roundi(float(stockpiles.get("fuel", 0.0)))),
-        str(roundi(float(stockpiles.get("manpower", 0.0)))
+        str(roundi(float(stockpiles.get("manpower", 0.0))))
     ]
