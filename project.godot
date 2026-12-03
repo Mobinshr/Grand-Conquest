@@ -3,7 +3,7 @@ config_version=5
 
 [application]
 config/name="Grand Conquest"
-config/version="0.11.0"
+config/version="0.12.0"
 config/description="A 2D World War II grand strategy prototype."
 run/main_scene="res://scenes/main.tscn"
 
