@@ -12,6 +12,7 @@ var _current_version := ""
 var _latest_version := ""
 var _download_url := ""
 var _download_id := -1
+var _request_in_flight := false
 var _download_manager
 var _download_uri
 var _java
@@ -32,11 +33,13 @@ func _ready() -> void:
 
 
 func check_for_updates(current_version: String) -> void:
+    if _request_in_flight:
+        status_changed.emit("بررسی نسخه در حال انجام است؛ کمی صبر کنید.")
+        return
     _current_version = _normalize_version(current_version)
     _latest_version = ""
     _download_url = ""
     status_changed.emit("در حال بررسی آخرین نسخه در GitHub…")
-    _request.cancel_request()
     var headers := PackedStringArray([
         "Accept: application/vnd.github+json",
         "User-Agent: Grand-Conquest-Updater"
@@ -44,6 +47,8 @@ func check_for_updates(current_version: String) -> void:
     var error := _request.request(RELEASE_API_URL, headers, HTTPClient.METHOD_GET)
     if error != OK:
         status_changed.emit("شروع بررسی به‌روزرسانی ممکن نشد. اتصال اینترنت را بررسی کنید.")
+    else:
+        _request_in_flight = true
 
 
 func has_available_update() -> bool:
@@ -55,6 +60,9 @@ func get_latest_version() -> String:
 
 
 func download_or_install_update() -> void:
+    if _download_id > 0 and _download_uri == null:
+        status_changed.emit("دانلود همین نسخه از قبل در حال اجراست؛ وضعیت آن را در اعلان‌های اندروید ببینید.")
+        return
     if not has_available_update():
         status_changed.emit("نسخهٔ جدیدی برای نصب موجود نیست.")
         return
@@ -72,6 +80,8 @@ func download_or_install_update() -> void:
 
 
 static func is_version_newer(candidate: String, current: String) -> bool:
+    if not _is_valid_version(candidate) or not _is_valid_version(current):
+        return false
     var left := _version_parts(candidate)
     var right := _version_parts(current)
     var count: int = maxi(left.size(), right.size())
@@ -90,6 +100,16 @@ static func _version_parts(value: String) -> PackedStringArray:
     return cleaned.split(".", false)
 
 
+static func _is_valid_version(value: String) -> bool:
+    var parts := _version_parts(value)
+    if parts.size() != 3:
+        return false
+    for part in parts:
+        if not part.is_valid_int() or int(part) < 0:
+            return false
+    return true
+
+
 func _normalize_version(value: String) -> String:
     var normalized := value.strip_edges()
     normalized = normalized.replace("۰", "0").replace("۱", "1").replace("۲", "2")
@@ -105,6 +125,7 @@ func _on_release_request_completed(
     _headers: PackedStringArray,
     body: PackedByteArray
 ) -> void:
+    _request_in_flight = false
     if result != HTTPRequest.RESULT_SUCCESS:
         status_changed.emit("اتصال به سرور نسخه‌ها برقرار نشد؛ بعداً دوباره تلاش کنید.")
         return
@@ -119,7 +140,7 @@ func _on_release_request_completed(
 
     var tag := str(parsed.get("tag_name", ""))
     var release_version := _normalize_version(tag)
-    if release_version.is_empty():
+    if not _is_valid_version(release_version):
         status_changed.emit("شماره نسخه در اطلاعات انتشار پیدا نشد.")
         return
 
@@ -127,8 +148,11 @@ func _on_release_request_completed(
     var expected_asset := "grand-conquest-v%s.apk" % release_version
     for asset in parsed.get("assets", []):
         if asset is Dictionary and str(asset.get("name", "")) == expected_asset:
-            apk_url = str(asset.get("browser_download_url", ""))
-            break
+            var candidate_url := str(asset.get("browser_download_url", ""))
+            var expected_prefix := "https://github.com/Mobinshr/Grand-Conquest/releases/download/%s/" % tag
+            if candidate_url.begins_with(expected_prefix):
+                apk_url = candidate_url
+                break
     if apk_url.is_empty():
         status_changed.emit("برای نسخهٔ %s فایل APK سازگار پیدا نشد." % release_version)
         return
@@ -150,6 +174,9 @@ func _start_android_download() -> void:
     _android_runtime = Engine.get_singleton("AndroidRuntime")
     _java = Engine.get_singleton("JavaClassWrapper")
     var activity = _android_runtime.getActivity()
+    if activity == null:
+        status_changed.emit("فعالیت اصلی اندروید در دسترس نیست.")
+        return
     var download_manager = activity.getSystemService("download")
     if download_manager == null:
         status_changed.emit("مدیر دانلود اندروید در دسترس نیست.")
@@ -246,7 +273,9 @@ func _open_package_installer() -> void:
             )
             settings_intent.setData(uri_class.parse("package:" + str(activity.getPackageName())))
             settings_intent.addFlags(0x10000000)
-            activity.startActivity(settings_intent)
+            var open_settings := func() -> void:
+                activity.startActivity(settings_intent)
+            activity.runOnUiThread(_android_runtime.createRunnableFromGodotCallable(open_settings))
             status_changed.emit("اجازهٔ نصب برنامه از این منبع را در تنظیمات اندروید فعال کنید؛ سپس دوباره «نصب به‌روزرسانی» را بزنید.")
             return
 
@@ -255,5 +284,7 @@ func _open_package_installer() -> void:
     install_intent.setDataAndType(_download_uri, APK_MIME_TYPE)
     install_intent.addFlags(0x00000001)
     install_intent.addFlags(0x10000000)
-    activity.startActivity(install_intent)
+    var open_installer := func() -> void:
+        activity.startActivity(install_intent)
+    activity.runOnUiThread(_android_runtime.createRunnableFromGodotCallable(open_installer))
     status_changed.emit("نصب‌کنندهٔ اندروید باز شد؛ تأیید نهایی را در پنجرهٔ سیستم انجام دهید.")
