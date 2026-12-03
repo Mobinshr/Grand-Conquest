@@ -1,0 +1,103 @@
+{
+  "note": "این یگان‌های هوایی و ناوگان‌ها نمونه‌های انتزاعی برای آزمایش مأموریت، حرکت و درگیری هستند؛ ترتیب تاریخی واقعی نیروها یا پوشش عملیاتی کامل نیستند.",
+  "air_wings": [
+    {
+      "id": "GER-AIR-1",
+      "country_id": "GER",
+      "name": "گروه هوایی آلمان",
+      "short": "هوایی آلمان",
+      "aircraft": 420,
+      "strength": 1000,
+      "attack": 105,
+      "engagement_range": 42.0,
+      "speed": 48.0,
+      "position": [532.0, 150.0]
+    },
+    {
+      "id": "POL-AIR-1",
+      "country_id": "POL",
+      "name": "گروه هوایی لهستان",
+      "short": "هوایی لهستان",
+      "aircraft": 180,
+      "strength": 480,
+      "attack": 70,
+      "engagement_range": 42.0,
+      "speed": 42.0,
+      "position": [556.0, 150.0]
+    },
+    {
+      "id": "FRA-AIR-1",
+      "country_id": "FRA",
+      "name": "گروه هوایی فرانسه",
+      "short": "هوایی فرانسه",
+      "aircraft": 260,
+      "strength": 650,
+      "attack": 82,
+      "engagement_range": 42.0,
+      "speed": 44.0,
+      "position": [467.0, 185.0]
+    },
+    {
+      "id": "GBR-AIR-1",
+      "country_id": "GBR",
+      "name": "گروه هوایی بریتانیا",
+      "short": "هوایی بریتانیا",
+      "aircraft": 310,
+      "strength": 760,
+      "attack": 90,
+      "engagement_range": 42.0,
+      "speed": 46.0,
+      "position": [449.0, 138.0]
+    }
+  ],
+  "fleets": [
+    {
+      "id": "GER-NAVAL-1",
+      "country_id": "GER",
+      "name": "گروه دریایی آلمان",
+      "short": "ناوگان آلمان",
+      "ships": 18,
+      "strength": 620,
+      "attack": 82,
+      "engagement_range": 38.0,
+      "speed": 13.0,
+      "position": [520.0, 132.0]
+    },
+    {
+      "id": "POL-NAVAL-1",
+      "country_id": "POL",
+      "name": "گروه دریایی لهستان",
+      "short": "ناوگان لهستان",
+      "ships": 8,
+      "strength": 260,
+      "attack": 48,
+      "engagement_range": 38.0,
+      "speed": 12.0,
+      "position": [561.0, 137.0]
+    },
+    {
+      "id": "GBR-NAVAL-1",
+      "country_id": "GBR",
+      "name": "ناوگان سلطنتی بریتانیا",
+      "short": "ناوگان بریتانیا",
+      "ships": 34,
+      "strength": 1050,
+      "attack": 118,
+      "engagement_range": 38.0,
+      "speed": 14.0,
+      "position": [458.0, 123.0]
+    },
+    {
+      "id": "FRA-NAVAL-1",
+      "country_id": "FRA",
+      "name": "ناوگان فرانسه",
+      "short": "ناوگان فرانسه",
+      "ships": 20,
+      "strength": 720,
+      "attack": 92,
+      "engagement_range": 38.0,
+      "speed": 13.0,
+      "position": [472.0, 220.0]
+    }
+  ]
+}
