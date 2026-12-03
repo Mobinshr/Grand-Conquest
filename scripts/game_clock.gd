@@ -46,3 +46,32 @@ func _advance_one_day() -> void:
 
 func _is_leap_year(value: int) -> bool:
 	return (value % 4 == 0 and value % 100 != 0) or value % 400 == 0
+
+
+func get_save_state() -> Dictionary:
+    return {
+        "day": day,
+        "month": month,
+        "year": year,
+        "speed": speed
+    }
+
+
+func load_save_state(state: Dictionary) -> bool:
+    var restored_year := int(state.get("year", 0))
+    var restored_month := int(state.get("month", 0))
+    var restored_day := int(state.get("day", 0))
+    if restored_year < 1 or restored_month < 1 or restored_month > 12:
+        return false
+
+    var month_length: int = DAYS_PER_MONTH[restored_month - 1]
+    if restored_month == 2 and _is_leap_year(restored_year):
+        month_length = 29
+    if restored_day < 1 or restored_day > month_length:
+        return false
+
+    day = restored_day
+    month = restored_month
+    year = restored_year
+    set_speed(int(state.get("speed", 0)))
+    return true
