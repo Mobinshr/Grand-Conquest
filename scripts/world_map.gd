@@ -104,6 +104,7 @@ func _draw() -> void:
 
     _draw_ocean_atmosphere()
     _draw_graticule()
+    _draw_ocean_currents()
     _draw_ocean_labels()
     _draw_country_fills()
     _draw_country_borders()
@@ -112,6 +113,211 @@ func _draw() -> void:
     _draw_frontlines()
     _draw_armies()
     _draw_air_naval_forces()
+    _draw_cartography_hud()
+
+
+
+# ---------------------------------------------------------------------------
+# Cartographic finish: subtle ocean currents and fixed screen-space controls.
+# These overlays are purely visual and do not affect map coordinates or input.
+# ---------------------------------------------------------------------------
+
+func _draw_ocean_currents() -> void:
+    var current_color := Color("#9fc6d7", 0.075)
+    var base_rows: Array[float] = [118.0, 286.0, 418.0]
+    for row_index in range(base_rows.size()):
+        var points := PackedVector2Array()
+        for sample in range(61):
+            var map_x := float(sample) / 60.0 * MAP_SIZE.x
+            var phase := float(row_index) * 1.37
+            var map_y := base_rows[row_index] \
+                + sin(map_x * 0.012 + phase) * 5.5 \
+                + cos(map_x * 0.026 + phase * 0.7) * 2.2
+            points.append(_map_to_screen(Vector2(map_x, map_y)))
+        draw_polyline(points, current_color, 1.2, true)
+
+
+func _draw_cartography_hud() -> void:
+    _draw_map_frame()
+    _draw_map_titleplate()
+    _draw_compass()
+    _draw_map_legend()
+    _draw_zoom_badge()
+
+
+func _draw_map_frame() -> void:
+    draw_rect(
+        Rect2(Vector2(1.0, 1.0), size - Vector2(2.0, 2.0)),
+        Color("#8da9bb", 0.24),
+        false,
+        1.0,
+        true
+    )
+    var corner_color := Color("#e2c58f", 0.72)
+    var corners: Array[Vector2] = [
+        Vector2(8.0, 8.0),
+        Vector2(size.x - 8.0, 8.0),
+        Vector2(8.0, size.y - 8.0),
+        Vector2(size.x - 8.0, size.y - 8.0)
+    ]
+    for corner in corners:
+        var horizontal := 1.0 if corner.x < size.x * 0.5 else -1.0
+        var vertical := 1.0 if corner.y < size.y * 0.5 else -1.0
+        draw_line(
+            corner,
+            corner + Vector2(horizontal * 13.0, 0.0),
+            corner_color,
+            1.7,
+            true
+        )
+        draw_line(
+            corner,
+            corner + Vector2(0.0, vertical * 13.0),
+            corner_color,
+            1.7,
+            true
+        )
+
+
+func _draw_hud_plate(rect: Rect2, accent: Color = Color("#d9b879")) -> void:
+    var plate := StyleBoxFlat.new()
+    plate.bg_color = Color("#071522", 0.91)
+    plate.border_color = Color("#6f899d", 0.62)
+    plate.set_border_width_all(1)
+    plate.set_corner_radius_all(6)
+    plate.shadow_color = Color("#020812", 0.32)
+    plate.shadow_size = 4
+    plate.shadow_offset = Vector2(0.0, 2.0)
+    draw_style_box(plate, rect)
+    draw_rect(
+        Rect2(rect.position + Vector2(6.0, 7.0), Vector2(2.0, rect.size.y - 14.0)),
+        accent
+    )
+
+
+func _draw_map_titleplate() -> void:
+    var rect := Rect2(Vector2(12.0, 12.0), Vector2(158.0, 44.0))
+    _draw_hud_plate(rect)
+    draw_string(
+        ThemeDB.fallback_font,
+        Vector2(23.0, 31.0),
+        "WORLD MAP",
+        HORIZONTAL_ALIGNMENT_LEFT,
+        128.0,
+        11,
+        Color("#f1f5f7")
+    )
+    draw_string(
+        ThemeDB.fallback_font,
+        Vector2(23.0, 45.0),
+        "STRATEGIC OVERVIEW",
+        HORIZONTAL_ALIGNMENT_LEFT,
+        128.0,
+        8,
+        Color("#9bb0c0")
+    )
+
+
+func _draw_compass() -> void:
+    var center := Vector2(size.x - 37.0, 38.0)
+    draw_circle(center + Vector2(0.0, 1.5), 18.0, Color("#020a12", 0.42))
+    draw_circle(center, 17.0, Color("#071522", 0.88))
+    draw_arc(center, 16.0, 0.0, TAU, 40, Color("#91aabd", 0.72), 1.0, true)
+    draw_arc(center, 11.0, 0.0, TAU, 40, Color("#587388", 0.45), 0.7, true)
+    draw_line(
+        center + Vector2(0.0, 10.0),
+        center + Vector2(0.0, -10.0),
+        Color("#d7e1e8", 0.8),
+        1.2,
+        true
+    )
+    draw_line(
+        center + Vector2(-9.0, 0.0),
+        center + Vector2(9.0, 0.0),
+        Color("#91aabd", 0.55),
+        0.8,
+        true
+    )
+    var north := PackedVector2Array([
+        center + Vector2(0.0, -13.0),
+        center + Vector2(4.0, 0.0),
+        center + Vector2(0.0, -2.0),
+        center + Vector2(-4.0, 0.0)
+    ])
+    draw_colored_polygon(north, Color("#e4c487"))
+    draw_colored_polygon(
+        PackedVector2Array([
+            center + Vector2(0.0, 13.0),
+            center + Vector2(4.0, 0.0),
+            center + Vector2(0.0, 2.0),
+            center + Vector2(-4.0, 0.0)
+        ]),
+        Color("#8ca5b8")
+    )
+    draw_string(
+        ThemeDB.fallback_font,
+        center + Vector2(-3.0, -21.0),
+        "N",
+        HORIZONTAL_ALIGNMENT_CENTER,
+        6.0,
+        8,
+        Color("#f0d7a4")
+    )
+
+
+func _draw_map_legend() -> void:
+    if size.x < 310.0 or size.y < 90.0:
+        return
+    var rect := Rect2(Vector2(12.0, size.y - 40.0), Vector2(282.0, 28.0))
+    _draw_hud_plate(rect, Color("#8ca5b8"))
+    var mid_y := rect.position.y + 14.0
+
+    # Infantry cross
+    var icon_x := rect.position.x + 19.0
+    draw_circle(Vector2(icon_x, mid_y), 5.0, Color("#14283a"))
+    draw_line(Vector2(icon_x, mid_y - 3.2), Vector2(icon_x, mid_y + 3.2), Color("#f0eee6"), 1.3, true)
+    draw_line(Vector2(icon_x - 3.2, mid_y), Vector2(icon_x + 3.2, mid_y), Color("#f0eee6"), 1.3, true)
+    draw_string(ThemeDB.fallback_font, Vector2(icon_x + 9.0, mid_y + 3.0), "پیاده", HORIZONTAL_ALIGNMENT_LEFT, 35.0, 8, Color("#dce5eb"))
+
+    # Armor tracks and hull
+    icon_x = rect.position.x + 91.0
+    draw_rect(Rect2(Vector2(icon_x - 5.0, mid_y - 4.0), Vector2(10.0, 8.0)), Color("#263b30"))
+    draw_rect(Rect2(Vector2(icon_x - 3.0, mid_y - 2.0), Vector2(6.0, 4.0)), Color("#e0e6df"))
+    draw_string(ThemeDB.fallback_font, Vector2(icon_x + 9.0, mid_y + 3.0), "زرهی", HORIZONTAL_ALIGNMENT_LEFT, 32.0, 8, Color("#dce5eb"))
+
+    # Air-wing diamond
+    icon_x = rect.position.x + 158.0
+    draw_colored_polygon(
+        PackedVector2Array([
+            Vector2(icon_x, mid_y - 5.0),
+            Vector2(icon_x + 5.0, mid_y),
+            Vector2(icon_x, mid_y + 5.0),
+            Vector2(icon_x - 5.0, mid_y)
+        ]),
+        Color("#63b7d7")
+    )
+    draw_string(ThemeDB.fallback_font, Vector2(icon_x + 9.0, mid_y + 3.0), "هوایی", HORIZONTAL_ALIGNMENT_LEFT, 34.0, 8, Color("#dce5eb"))
+
+    # Fleet marker
+    icon_x = rect.position.x + 228.0
+    draw_circle(Vector2(icon_x, mid_y), 5.0, Color("#55b9a2"))
+    draw_line(Vector2(icon_x - 3.0, mid_y), Vector2(icon_x + 3.0, mid_y), Color("#102b2b"), 1.2, true)
+    draw_string(ThemeDB.fallback_font, Vector2(icon_x + 9.0, mid_y + 3.0), "دریایی", HORIZONTAL_ALIGNMENT_LEFT, 39.0, 8, Color("#dce5eb"))
+
+
+func _draw_zoom_badge() -> void:
+    var rect := Rect2(Vector2(size.x - 92.0, size.y - 37.0), Vector2(80.0, 25.0))
+    _draw_hud_plate(rect, Color("#8ca5b8"))
+    var zoom_text := "ZOOM %d%%" % roundi(_zoom * 100.0)
+    draw_string(
+        ThemeDB.fallback_font,
+        rect.position + Vector2(13.0, 16.5),
+        zoom_text,
+        HORIZONTAL_ALIGNMENT_LEFT,
+        62.0,
+        8,
+        Color("#dce5eb")
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -327,10 +533,25 @@ func _draw_capital_markers() -> void:
             continue
         var point := Vector2(float(position[0]), float(position[1]))
         point = _map_to_screen(point)
-        draw_circle(point + Vector2(0.0, 1.0), 4.2, Color("#020a11", 0.42))
-        draw_circle(point, 3.8, Color("#081522"))
-        draw_circle(point, 2.2, Color("#f5d69c", 0.98))
-        draw_arc(point, 6.0, 0.0, TAU, 20, Color("#f5d69c", 0.38), 0.8, true)
+        draw_circle(point, 7.0, Color("#f5d69c", 0.12))
+        draw_arc(point, 7.0, 0.0, TAU, 24, Color("#f5d69c", 0.42), 0.8, true)
+        var capital_star := PackedVector2Array()
+        for vertex in range(10):
+            var angle := -PI * 0.5 + float(vertex) * PI / 5.0
+            var radius := 4.4 if vertex % 2 == 0 else 2.0
+            capital_star.append(point + Vector2(cos(angle), sin(angle)) * radius)
+        draw_colored_polygon(capital_star, Color("#f5d69c"))
+        draw_polyline(
+            PackedVector2Array([
+                capital_star[0], capital_star[1], capital_star[2],
+                capital_star[3], capital_star[4], capital_star[5],
+                capital_star[6], capital_star[7], capital_star[8],
+                capital_star[9], capital_star[0]
+            ]),
+            Color("#fff1d2"),
+            0.7,
+            true
+        )
 
 
 func _country_color(country_id: String) -> Color:
@@ -453,6 +674,15 @@ func _draw_armies() -> void:
         if unit_id == selected_unit_id:
             draw_circle(point, 22.0, Color(0.96, 0.83, 0.55, 0.13))
             draw_arc(point, 21.0, 0.0, TAU, 40, Color("#ffdf9a", 0.92), 2.0, true)
+            for tick in range(4):
+                var direction := Vector2(cos(float(tick) * PI * 0.5), sin(float(tick) * PI * 0.5))
+                draw_line(
+                    point + direction * 24.0,
+                    point + direction * 29.0,
+                    Color("#ffe4aa", 0.94),
+                    1.5,
+                    true
+                )
 
         draw_circle(point + Vector2(0.0, 2.5), 15.0, Color("#020911", 0.48))
         draw_circle(point, 13.5, Color("#07131f"))
@@ -485,13 +715,17 @@ func _draw_armies() -> void:
 
         var unit_type := str(unit.get("type", "infantry"))
         if unit_type == "armor":
-            draw_rect(Rect2(point + Vector2(-5.0, -3.0), Vector2(10.0, 6.0)), Color("#101d29"))
-            draw_line(point + Vector2(-6.0, -5.0), point + Vector2(6.0, -5.0), Color("#101d29"), 1.8, true)
-            draw_line(point + Vector2(-6.0, 5.0), point + Vector2(6.0, 5.0), Color("#101d29"), 1.8, true)
-            draw_line(point + Vector2(0.0, -2.0), point + Vector2(0.0, 2.0), Color("#f4f5ef"), 1.2, true)
+            # Compact tank silhouette: twin tracks, hull, turret and gun.
+            draw_rect(Rect2(point + Vector2(-6.0, -4.0), Vector2(12.0, 8.0)), Color("#172a24"))
+            draw_rect(Rect2(point + Vector2(-3.8, -2.5), Vector2(7.6, 5.0)), Color("#e5e9dd"))
+            draw_rect(Rect2(point + Vector2(-2.2, -1.7), Vector2(4.4, 3.4)), Color("#283c31"))
+            draw_line(point + Vector2(0.0, -0.5), point + Vector2(7.0, -4.0), Color("#f5f0e5"), 1.3, true)
+            draw_circle(point + Vector2(-0.4, 0.0), 1.0, Color("#f5f0e5"))
         else:
+            # Infantry cross with a small central boss for better legibility.
             draw_line(point + Vector2(0.0, -5.0), point + Vector2(0.0, 5.0), Color("#f5f0e5"), 1.5, true)
             draw_line(point + Vector2(-4.0, 0.0), point + Vector2(4.0, 0.0), Color("#f5f0e5"), 1.5, true)
+            draw_circle(point, 1.2, Color("#f0d39a"))
 
         if _zoom >= 0.86:
             var label := str(unit.get("short", unit.get("name", "")))
@@ -554,6 +788,7 @@ func _draw_special_force_list(forces: Array, force_type: String) -> void:
         draw_colored_polygon(marker, Color("#071522"))
         draw_colored_polygon(inner_marker, marker_color)
         draw_polyline(PackedVector2Array([marker[0], marker[1], marker[2], marker[3], marker[0]]), Color("#e9f1f5", 0.88), 1.2, true)
+        draw_circle(point, 2.4, Color("#f1f5f7", 0.72))
         draw_string(
             ThemeDB.fallback_font,
             point + Vector2(-4.0, 4.0),
