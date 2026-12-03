@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.6 - Fullscreen display, mobile performance and readability
+- Expanded the landscape viewport to fill the available screen width and remove pillarbox bars.
+- Preprocessed historical map polygons once and culled off-screen geometry before drawing.
+- Throttled moving-unit map notifications to 20 Hz and tactical proximity/capture checks to a short fixed interval.
+- Increased the size of menu, gameplay, map-label and settings text for improved readability.
+
 ## 1.0.5 - In-app updater and expanded settings
 - Added a GitHub Releases version checker and Android Download Manager based APK download from the Settings screen.
 - Opened the Android package installer with read access to the downloaded APK; the user confirms the system install.
