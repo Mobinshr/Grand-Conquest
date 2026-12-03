@@ -50,6 +50,33 @@ func _run_tests() -> void:
     assert(not AppUpdater.is_version_newer("1.0", "1.0.5"), "The updater must reject incomplete version strings.")
     assert(not AppUpdater.is_version_newer("1.x.5", "1.0.4"), "The updater must reject malformed version strings.")
 
+    var updater_runtime_test = AppUpdater.new()
+    root.add_child(updater_runtime_test)
+    updater_runtime_test._current_version = "1.0.6"
+    var release_payload := JSON.stringify({
+        "tag_name": "v1.0.7",
+        "assets": [{
+            "name": "grand-conquest-v1.0.7.apk",
+            "browser_download_url": "https://github.com/Mobinshr/Grand-Conquest/releases/download/v1.0.7/grand-conquest-v1.0.7.apk"
+        }]
+    }).to_utf8_buffer()
+    updater_runtime_test._on_release_request_completed(
+        HTTPRequest.RESULT_SUCCESS,
+        200,
+        PackedStringArray(),
+        release_payload
+    )
+    assert(
+        updater_runtime_test.has_available_update()
+        and updater_runtime_test.get_latest_version() == "1.0.7",
+        "The updater must detect the official latest release and its correctly named APK asset."
+    )
+    assert(
+        updater_runtime_test.get_download_state() == "available",
+        "The updater must expose a clear available state for the Settings button."
+    )
+    updater_runtime_test.free()
+
     var settings_test_path := "user://grand-conquest-menu-settings-test.json"
     var settings_test := GameSettings.new(settings_test_path)
     assert(
