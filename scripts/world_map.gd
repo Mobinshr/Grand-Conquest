@@ -382,6 +382,26 @@ func _draw_armies() -> void:
         if bool(unit.get("in_battle", false)):
             draw_circle(point + Vector2(8.0, -8.0), 4.5, Color("#f07865"))
 
+        if bool(unit.get("supply_covered", false)):
+            var supply_level := clampf(float(unit.get("supply_level", 1.0)), 0.0, 1.0)
+            var supply_start := point + Vector2(-7.0, 15.0)
+            draw_line(
+                supply_start,
+                supply_start + Vector2(14.0, 0.0),
+                Color("#26394a"),
+                2.5,
+                true
+            )
+            if supply_level > 0.0:
+                var supply_color := Color("#79c9a4") if supply_level >= 0.65 else Color("#e1ad69")
+                draw_line(
+                    supply_start,
+                    supply_start + Vector2(14.0 * supply_level, 0.0),
+                    supply_color,
+                    2.5,
+                    true
+                )
+
         var unit_type := str(unit.get("type", "infantry"))
         var symbol := "T" if unit_type == "armor" else "I"
         draw_string(

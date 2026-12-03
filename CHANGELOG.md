@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.9.0 - Basic economy and capital supply network
+- Added data-driven daily production, storage capacity and stockpiles for supplies, fuel and manpower.
+- Added capital-connected supply checks over friendly operational areas and daily resource consumption for connected armies.
+- Added gradual supply loss for isolated armies; supply level now affects movement speed and combat effectiveness.
+- Added economy summary and army supply state to the Persian interface, plus supply bars on covered map counters.
+- Added regression coverage for production, storage, partial fulfilment, capital connectivity, isolation, consumption and supply-scaled combat.
+
 ## 0.8.0 - Connected operational-area movement
 - Added breadth-first route finding over reciprocal operational-area adjacency links.
 - Restricted land movement to connected areas owned by the unit country, controlled by it, or reachable through an active war.

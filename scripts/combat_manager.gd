@@ -185,8 +185,14 @@ func _resolve_battle_round(key: String) -> void:
 
 	var attacker_type := str(attacker.get("type", "infantry"))
 	var defender_type := str(defender.get("type", "infantry"))
-	var damage_to_defender := ARMOR_ATTACK if attacker_type == "armor" else INFANTRY_ATTACK
-	var damage_to_attacker := ARMOR_DEFENSE if defender_type == "armor" else INFANTRY_DEFENSE
+	var base_damage_to_defender := ARMOR_ATTACK if attacker_type == "armor" else INFANTRY_ATTACK
+	var base_damage_to_attacker := ARMOR_DEFENSE if defender_type == "armor" else INFANTRY_DEFENSE
+	var attacker_supply := clampf(float(attacker.get("supply_level", 1.0)), 0.0, 1.0)
+	var defender_supply := clampf(float(defender.get("supply_level", 1.0)), 0.0, 1.0)
+	var attack_factor := lerpf(0.55, 1.0, attacker_supply)
+	var defense_factor := lerpf(0.55, 1.0, defender_supply)
+	var damage_to_defender := maxi(1, roundi(float(base_damage_to_defender) * attack_factor))
+	var damage_to_attacker := maxi(1, roundi(float(base_damage_to_attacker) * defense_factor))
 
 	var old_attacker := int(attacker.get("strength", 0))
 	var old_defender := int(defender.get("strength", 0))

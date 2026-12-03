@@ -6,13 +6,15 @@ const ArmyManager = preload("res://scripts/army_manager.gd")
 const CombatManager = preload("res://scripts/combat_manager.gd")
 const ProvinceManager = preload("res://scripts/province_manager.gd")
 const AIManager = preload("res://scripts/ai_manager.gd")
+const EconomyManager = preload("res://scripts/economy_manager.gd")
+const LogisticsManager = preload("res://scripts/logistics_manager.gd")
 
 const MONTH_NAMES: Array[String] = [
     "", "ژانویه", "فوریه", "مارس", "آوریل", "مه", "ژوئن",
     "ژوئیه", "اوت", "سپتامبر", "اکتبر", "نوامبر", "دسامبر"
 ]
 
-const VERSION_TEXT := "۰.۸.۰"
+const VERSION_TEXT := "۰.۹.۰"
 
 var _countries: Array = []
 var _country_by_id: Dictionary = {}
@@ -22,12 +24,15 @@ var _army_manager
 var _combat_manager
 var _province_manager
 var _ai_manager
+var _economy_manager
+var _logistics_manager
 var _world_map
 
 var _date_label: Label
 var _speed_label: Label
 var _country_name_label: Label
 var _capital_label: Label
+var _economy_label: Label
 var _province_name_label: Label
 var _province_control_label: Label
 var _army_name_label: Label
@@ -57,12 +62,22 @@ func _ready() -> void:
         Callable(_combat_manager, "is_at_war"),
         Callable(_province_manager, "get_movement_route")
     )
+    _economy_manager = EconomyManager.new(_countries)
+    _logistics_manager = LogisticsManager.new(
+        _army_manager.armies,
+        _economy_manager,
+        _province_manager
+    )
 
     _province_manager.provinces_changed.connect(_on_provinces_changed)
     _province_manager.province_captured.connect(_on_province_captured)
     _clock.date_changed.connect(_on_date_changed)
+    _clock.date_changed.connect(_economy_manager.advance_day)
+    _clock.date_changed.connect(_logistics_manager.advance_day)
     _clock.date_changed.connect(_combat_manager.advance_day)
     _clock.date_changed.connect(_ai_manager.advance_day)
+    _economy_manager.economy_changed.connect(_on_economy_changed)
+    _logistics_manager.logistics_updated.connect(_on_logistics_updated)
     _army_manager.armies_changed.connect(_on_armies_changed)
     _combat_manager.combat_event.connect(_on_combat_event)
     _combat_manager.country_captured.connect(_on_country_captured)
@@ -294,7 +309,7 @@ func _build_bottom_dock(parent: VBoxContainer) -> void:
     outer.add_child(main_row)
 
     var country_box := VBoxContainer.new()
-    country_box.custom_minimum_size = Vector2(190, 0)
+    country_box.custom_minimum_size = Vector2(220, 0)
     country_box.size_flags_vertical = Control.SIZE_EXPAND_FILL
     country_box.add_theme_constant_override("separation", 1)
     main_row.add_child(country_box)
@@ -314,6 +329,9 @@ func _build_bottom_dock(parent: VBoxContainer) -> void:
     _capital_label = _make_label("پایتخت: —", 10, Color("#c1d0dc"))
     _capital_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
     country_details.add_child(_capital_label)
+
+    _economy_label = _make_label("آذوقه —  •  سوخت —  •  نیروی انسانی —", 8, Color("#9eb8a8"))
+    country_box.add_child(_economy_label)
 
     var divider := VSeparator.new()
     main_row.add_child(divider)
@@ -413,6 +431,7 @@ func _select_country(country_id: String) -> void:
     var country: Dictionary = _country_by_id[country_id]
     _country_name_label.text = str(country.get("name", "—"))
     _capital_label.text = "پایتخت: " + str(country.get("capital", "—"))
+    _update_economy_panel()
     if is_instance_valid(_world_map):
         _world_map.set_selected_country(country_id)
 
@@ -467,6 +486,22 @@ func _on_map_tapped(map_position: Vector2) -> void:
         _command_label.text = "مسیر حرکت از مناطق متصل جبهه تعیین شد."
 
 
+func _update_economy_panel() -> void:
+    if _economy_manager == null or not is_instance_valid(_economy_label):
+        return
+    var summary: String = _economy_manager.get_country_summary(_selected_country_id)
+    _economy_label.text = _to_persian_digits(summary)
+
+
+func _on_economy_changed(country_id: String, _stockpiles: Dictionary) -> void:
+    if country_id == _selected_country_id:
+        _update_economy_panel()
+
+
+func _on_logistics_updated(armies: Array) -> void:
+    _on_armies_changed(armies, _army_manager.selected_id)
+
+
 func _on_armies_changed(armies: Array, selected_id: String) -> void:
     if is_instance_valid(_world_map):
         _world_map.set_armies(armies, selected_id)
@@ -493,6 +528,14 @@ func _update_army_panel() -> void:
     var status_text := "در نبرد" if bool(unit.get("in_battle", false)) else (
         "در حال حرکت" if bool(unit.get("moving", false)) else "منتظر فرمان"
     )
+    var supply_percent := roundi(clampf(float(unit.get("supply_level", 1.0)), 0.0, 1.0) * 100.0)
+    var supply_state := "خارج شبکه" if not bool(unit.get("supply_covered", false)) else (
+        "متصل" if bool(unit.get("supply_connected", false)) else "قطع"
+    )
+    status_text += "  •  تدارکات %s٪ %s" % [
+        _to_persian_digits(str(supply_percent)),
+        supply_state
+    ]
     _army_details_label.text = "%s  •  %s نفر  •  %s" % [
         country_name,
         strength_text,
@@ -582,6 +625,7 @@ func _on_date_changed(day: int, month: int, year: int) -> void:
         MONTH_NAMES[clampi(month, 1, 12)],
         _to_persian_digits(str(year))
     ]
+    _update_economy_panel()
 
 
 # ---------------------------------------------------------------------------
