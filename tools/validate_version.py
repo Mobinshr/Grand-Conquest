@@ -28,6 +28,9 @@ main_script = (ROOT / "scripts" / "main.gd").read_text(encoding="utf-8")
 menu_script = (ROOT / "scripts" / "main_menu.gd").read_text(encoding="utf-8")
 updater_script = (ROOT / "scripts" / "app_updater.gd").read_text(encoding="utf-8")
 settings_script = (ROOT / "scripts" / "game_settings.gd").read_text(encoding="utf-8")
+map_script = (ROOT / "scripts" / "world_map.gd").read_text(encoding="utf-8")
+army_script = (ROOT / "scripts" / "army_manager.gd").read_text(encoding="utf-8")
+air_naval_script = (ROOT / "scripts" / "air_naval_manager.gd").read_text(encoding="utf-8")
 readme = (ROOT / "README.md").read_text(encoding="utf-8")
 
 project_version = required(r'^config/version="([^"]+)"$', project, "project.godot version")
@@ -94,4 +97,14 @@ if "RELEASE_API_URL" not in updater_script or "grand-conquest-v%s.apk" not in up
 if int(export_code) < 1:
     raise SystemExit("Android version code must be a positive integer")
 
-print(f"Grand Conquest version metadata is consistent: {project_version} (versionCode {export_code}); Android updater permissions and ten settings are present.")
+stretch_aspect = required(r'^window/stretch/aspect="([^"]+)"$', project, "Android viewport aspect")
+if stretch_aspect != "expand":
+    raise SystemExit("The Android viewport must expand to fill ultrawide landscape screens")
+if "WORLD_CHECK_INTERVAL" not in main_script:
+    raise SystemExit("World simulation checks must be throttled below display refresh rate")
+if "_prepared_country_shapes" not in map_script or "_polygon_is_visible" not in map_script:
+    raise SystemExit("World map geometry must be preprocessed and culled before redraw")
+if "VISUAL_UPDATE_INTERVAL" not in army_script or "VISUAL_UPDATE_INTERVAL" not in air_naval_script:
+    raise SystemExit("Moving unit map updates must be throttled for mobile performance")
+
+print(f"Grand Conquest version metadata is consistent: {project_version} (versionCode {export_code}); fullscreen layout, optimized map rendering, mobile update throttling and ten settings are present.")

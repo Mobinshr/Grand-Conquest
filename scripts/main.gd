@@ -18,7 +18,7 @@ const MONTH_NAMES: Array[String] = [
     "ژوئیه", "اوت", "سپتامبر", "اکتبر", "نوامبر", "دسامبر"
 ]
 
-const VERSION_TEXT := "۱.۰.۵"
+const VERSION_TEXT := "۱.۰.۶"
 
 var _countries: Array = []
 var _country_by_id: Dictionary = {}
@@ -35,6 +35,8 @@ var _diplomacy_manager
 var _save_manager
 var _game_settings
 var _autosave_day_counter: int = 0
+var _world_check_elapsed: float = 0.0
+const WORLD_CHECK_INTERVAL: float = 0.12
 var _world_map
 
 var _date_label: Label
@@ -137,10 +139,16 @@ func _process(delta: float) -> void:
     var game_delta := delta * float(_clock.speed)
     _army_manager.tick(game_delta)
     _air_naval_manager.tick(game_delta)
-    _combat_manager.check_for_battles()
-    _province_manager.check_captures()
-    _combat_manager.check_conquests()
 
+    # Combat proximity and province capture checks do not need to run at display
+    # refresh rate. A short fixed interval keeps tactical responses immediate
+    # while avoiding repeated polygon and unit-pair scans every rendered frame.
+    _world_check_elapsed += delta
+    if _world_check_elapsed >= WORLD_CHECK_INTERVAL:
+        _world_check_elapsed = 0.0
+        _combat_manager.check_for_battles()
+        _province_manager.check_captures()
+        _combat_manager.check_conquests()
 
 func _load_country_data() -> void:
     var seed_file := FileAccess.open("res://data/countries.json", FileAccess.READ)
@@ -1078,7 +1086,7 @@ func _on_date_changed(day: int, month: int, year: int) -> void:
 func _make_label(value: String, font_size: int, color: Color) -> Label:
     var label := Label.new()
     label.text = value
-    label.add_theme_font_size_override("font_size", font_size)
+    label.add_theme_font_size_override("font_size", font_size + 2)
     label.add_theme_color_override("font_color", color)
     label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
     label.clip_text = true
@@ -1090,7 +1098,7 @@ func _make_button(value: String, minimum_size: Vector2) -> Button:
     button.text = value
     button.custom_minimum_size = minimum_size
     button.focus_mode = Control.FOCUS_NONE
-    button.add_theme_font_size_override("font_size", 11)
+    button.add_theme_font_size_override("font_size", 12)
     button.add_theme_color_override("font_color", Color("#e8f0f5"))
     button.add_theme_color_override("font_hover_color", Color("#ffffff"))
     button.add_theme_color_override("font_pressed_color", Color("#ffe2a2"))

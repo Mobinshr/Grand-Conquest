@@ -12,6 +12,8 @@ const WRAP_OFFSETS: Array[float] = [-1000.0, 0.0, 1000.0]
 const OCEAN_COLOR := Color("#091827")
 
 var _countries: Array = []
+var _prepared_country_shapes: Array = []
+var _country_colors: Dictionary = {}
 var _armies: Array = []
 var _country_controllers: Dictionary = {}
 var _provinces: Array = []
@@ -45,8 +47,59 @@ func _ready() -> void:
 
 func set_countries(value: Array) -> void:
     _countries = value
-    queue_redraw()
+    _prepared_country_shapes.clear()
+    _country_colors.clear()
 
+    # Parse GeoJSON coordinates once. The army animation updates the map many
+    # times per second, so converting nested JSON arrays on every redraw is
+    # needlessly expensive on mobile GPUs and CPUs.
+    for country in _countries:
+        if not country is Dictionary:
+            continue
+
+        var country_id := str(country.get("id", ""))
+        var base_color := Color.from_string(
+            str(country.get("color", "#71869a")),
+            Color("#71869a")
+        )
+        _country_colors[country_id] = base_color
+        var prepared_polygons: Array = []
+
+        for polygon_data in country.get("polygons", []):
+            var outer_raw: Array = []
+            var holes_raw: Array = []
+            if polygon_data is Dictionary:
+                outer_raw = polygon_data.get("outer", [])
+                holes_raw = polygon_data.get("holes", [])
+            elif polygon_data is Array:
+                outer_raw = polygon_data
+
+            var outer := _polygon_from_data(outer_raw)
+            if outer.size() < 3:
+                continue
+
+            var prepared_holes: Array = []
+            for hole_raw in holes_raw:
+                var hole := _polygon_from_data(hole_raw)
+                if hole.size() >= 3:
+                    prepared_holes.append({
+                        "points": hole,
+                        "bounds": _polygon_bounds(hole)
+                    })
+
+            prepared_polygons.append({
+                "outer": outer,
+                "bounds": _polygon_bounds(outer),
+                "holes": prepared_holes
+            })
+
+        _prepared_country_shapes.append({
+            "id": country_id,
+            "base_color": base_color,
+            "polygons": prepared_polygons
+        })
+
+    queue_redraw()
 
 func set_country_controllers(value: Dictionary) -> void:
     _country_controllers = value.duplicate(true)
@@ -407,52 +460,45 @@ func _draw_graticule() -> void:
 
 
 func _draw_country_fills() -> void:
-    # The converter sorts countries by area (large first), so islands and
-    # enclaves are painted above the large parent shapes.
-    for country in _countries:
-        if not country is Dictionary:
-            continue
-        var country_id := str(country.get("id", ""))
+    var visible_map_rect := _get_visible_map_rect()
+
+    for shape in _prepared_country_shapes:
+        var country_id := str(shape.get("id", ""))
         var controller_id := str(_country_controllers.get(country_id, country_id))
-        var fill := Color.from_string(
-            str(country.get("color", "#71869a")),
-            Color("#71869a")
-        )
+        var fill: Color = shape.get("base_color", Color("#71869a"))
         if controller_id != country_id:
             fill = _country_color(controller_id).darkened(0.05)
         if country_id == selected_country_id:
             fill = fill.lightened(0.14)
 
-        for polygon_data in country.get("polygons", []):
-            var outer_raw: Array = []
-            var holes_raw: Array = []
-            if polygon_data is Dictionary:
-                outer_raw = polygon_data.get("outer", [])
-                holes_raw = polygon_data.get("holes", [])
-            elif polygon_data is Array:
-                outer_raw = polygon_data
-            var outer := _polygon_from_data(outer_raw)
+        for polygon_data in shape.get("polygons", []):
+            var outer: PackedVector2Array = polygon_data.get("outer", PackedVector2Array())
+            var bounds: Rect2 = polygon_data.get("bounds", Rect2())
             if outer.size() < 3:
                 continue
 
             for wrap_offset in WRAP_OFFSETS:
+                if not _polygon_is_visible(bounds, wrap_offset, visible_map_rect):
+                    continue
                 var wrapped_outer := _offset_polygon(outer, wrap_offset)
                 draw_colored_polygon(_to_screen_polygon(wrapped_outer), fill)
-                for hole_raw in holes_raw:
-                    var hole := _polygon_from_data(hole_raw)
-                    if hole.size() >= 3:
-                        var wrapped_hole := _offset_polygon(hole, wrap_offset)
-                        draw_colored_polygon(
-                            _to_screen_polygon(wrapped_hole),
-                            OCEAN_COLOR
-                        )
 
+                for hole_data in polygon_data.get("holes", []):
+                    var hole_bounds: Rect2 = hole_data.get("bounds", Rect2())
+                    if not _polygon_is_visible(hole_bounds, wrap_offset, visible_map_rect):
+                        continue
+                    var hole: PackedVector2Array = hole_data.get("points", PackedVector2Array())
+                    var wrapped_hole := _offset_polygon(hole, wrap_offset)
+                    draw_colored_polygon(
+                        _to_screen_polygon(wrapped_hole),
+                        OCEAN_COLOR
+                    )
 
 func _draw_country_borders() -> void:
-    for country in _countries:
-        if not country is Dictionary:
-            continue
-        var country_id := str(country.get("id", ""))
+    var visible_map_rect := _get_visible_map_rect()
+
+    for shape in _prepared_country_shapes:
+        var country_id := str(shape.get("id", ""))
         var controller_id := str(_country_controllers.get(country_id, country_id))
         var border_color := Color("#b8c8d4", 0.72)
         var line_width := 0.75
@@ -463,12 +509,15 @@ func _draw_country_borders() -> void:
             border_color = Color("#ffe4a3")
             line_width = 2.5
 
-        for polygon_data in country.get("polygons", []):
-            var outer_raw: Array = polygon_data.get("outer", []) if polygon_data is Dictionary else polygon_data
-            var outer := _polygon_from_data(outer_raw)
+        for polygon_data in shape.get("polygons", []):
+            var outer: PackedVector2Array = polygon_data.get("outer", PackedVector2Array())
+            var bounds: Rect2 = polygon_data.get("bounds", Rect2())
             if outer.size() < 3:
                 continue
+
             for wrap_offset in WRAP_OFFSETS:
+                if not _polygon_is_visible(bounds, wrap_offset, visible_map_rect):
+                    continue
                 var closed := _offset_polygon(outer, wrap_offset)
                 closed.append(closed[0])
                 var screen_border := _to_screen_polygon(closed)
@@ -491,7 +540,6 @@ func _draw_country_borders() -> void:
                     line_width,
                     true
                 )
-
 
 func _draw_country_labels() -> void:
     if not show_country_labels:
@@ -576,14 +624,7 @@ func _draw_capital_markers() -> void:
 
 
 func _country_color(country_id: String) -> Color:
-    for country in _countries:
-        if str(country.get("id", "")) == country_id:
-            return Color.from_string(
-                str(country.get("color", "#a0b0c0")),
-                Color("#a0b0c0")
-            )
-    return Color("#a0b0c0")
-
+    return _country_colors.get(country_id, Color("#a0b0c0"))
 
 func _country_contains(map_point: Vector2, country: Dictionary) -> bool:
     for polygon_data in country.get("polygons", []):
@@ -839,9 +880,37 @@ func _draw_map_chip(rect: Rect2, value: String, text_color: Color, font_size: in
         value,
         HORIZONTAL_ALIGNMENT_CENTER,
         rect.size.x,
-        font_size,
+        font_size + 2,
         text_color
     )
+
+
+func _polygon_bounds(points: PackedVector2Array) -> Rect2:
+    if points.is_empty():
+        return Rect2()
+
+    var minimum := points[0]
+    var maximum := points[0]
+    for point in points:
+        minimum.x = minf(minimum.x, point.x)
+        minimum.y = minf(minimum.y, point.y)
+        maximum.x = maxf(maximum.x, point.x)
+        maximum.y = maxf(maximum.y, point.y)
+    return Rect2(minimum, maximum - minimum)
+
+
+func _get_visible_map_rect() -> Rect2:
+    var top_left := _screen_to_map(Vector2.ZERO)
+    var bottom_right := _screen_to_map(size)
+    return Rect2(top_left, bottom_right - top_left).grow(2.0)
+
+
+func _polygon_is_visible(bounds: Rect2, wrap_offset: float, visible_rect: Rect2) -> bool:
+    var shifted_bounds := Rect2(
+        bounds.position + Vector2(wrap_offset, 0.0),
+        bounds.size
+    )
+    return shifted_bounds.intersects(visible_rect)
 
 
 func _polygon_from_data(raw_points: Array) -> PackedVector2Array:
