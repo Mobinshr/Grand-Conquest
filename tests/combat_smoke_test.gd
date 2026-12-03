@@ -541,6 +541,11 @@ func _run_tests() -> void:
         Callable(diplomacy_combat, "is_at_war"),
         Callable(diplomacy_combat, "set_country_war_state")
     )
+    var diplomacy_provinces = ProvinceManager.new(
+        historical_countries,
+        diplomacy_armies,
+        Callable(diplomacy_combat, "is_at_war")
+    )
     assert(
         diplomacy_manager.player_country_id == "GER"
         and diplomacy_manager.get_relation("GER", "POL") == -80,
@@ -549,6 +554,10 @@ func _run_tests() -> void:
     assert(
         diplomacy_manager.is_at_war("GER", "POL"),
         "The starting Germany-Poland war must be reflected in the diplomacy panel."
+    )
+    assert(
+        diplomacy_provinces.get_frontlines().size() >= 2,
+        "The starting war must produce operational frontlines."
     )
     assert(
         not diplomacy_manager.improve_relations("GER", "POL"),
@@ -570,6 +579,10 @@ func _run_tests() -> void:
         and not bool(diplomacy_armies[0].get("in_battle", true))
         and not bool(diplomacy_armies[1].get("in_battle", true)),
         "Peace must update the combat engine and release both armies from their battle lock."
+    )
+    assert(
+        diplomacy_provinces.get_frontlines().is_empty(),
+        "Ending a war must also remove the corresponding frontline from the province graph."
     )
     assert(
         diplomacy_manager.get_relation("GER", "POL") == -65
@@ -599,6 +612,10 @@ func _run_tests() -> void:
         diplomacy_manager.declare_war("GER", "POL")
         and diplomacy_combat.is_at_war("GER", "POL"),
         "A new war must be able to begin after the truce expires."
+    )
+    assert(
+        diplomacy_provinces.get_frontlines().size() >= 2,
+        "A new declaration of war must restore the operational frontlines."
     )
     assert(
         not diplomacy_manager.declare_war("GER", "GER")
