@@ -13,6 +13,20 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+      - name: Report optional Sentry configuration
+        env:
+          SENTRY_DSN: ${{ secrets.SENTRY_DSN }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ -z "${SENTRY_DSN:-}" ]; then
+            echo "Diagnostics status: DISABLED (SENTRY_DSN is not configured)."
+          elif [[ "${SENTRY_DSN}" =~ ^https://[^/@]+@[^/]+/[0-9]+/?$ ]]; then
+            echo "Diagnostics status: CONFIGURED (DSN value hidden)."
+          else
+            echo "::error::SENTRY_DSN is set but has an invalid format; the value is hidden."
+            exit 1
+          fi
 
       - name: Set up Python 3.12
         uses: actions/setup-python@v5
