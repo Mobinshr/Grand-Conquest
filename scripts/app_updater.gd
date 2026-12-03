@@ -147,6 +147,37 @@ func _resume_install_after_permission() -> void:
         _open_package_installer()
 
 
+static func is_version_newer(candidate: String, current: String) -> bool:
+    if not _is_valid_version(candidate) or not _is_valid_version(current):
+        return false
+    var left := _version_parts(candidate)
+    var right := _version_parts(current)
+    var count: int = maxi(left.size(), right.size())
+    for index in range(count):
+        var left_part := int(left[index]) if index < left.size() else 0
+        var right_part := int(right[index]) if index < right.size() else 0
+        if left_part > right_part:
+            return true
+        if left_part < right_part:
+            return false
+    return false
+
+
+static func _version_parts(value: String) -> PackedStringArray:
+    var cleaned := value.strip_edges().trim_prefix("v").trim_prefix("V")
+    return cleaned.split(".", false)
+
+
+static func _is_valid_version(value: String) -> bool:
+    var parts := _version_parts(value)
+    if parts.size() != 3:
+        return false
+    for part in parts:
+        if not part.is_valid_int() or int(part) < 0:
+            return false
+    return true
+
+
 func _normalize_version(value: String) -> String:
     var normalized := value.strip_edges()
     normalized = normalized.replace("۰", "0").replace("۱", "1").replace("۲", "2")
