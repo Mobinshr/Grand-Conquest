@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.3 - Tactical command dashboard
+- Rebuilt the lower command dock into separate country, selected-unit and operations cards.
+- Added live strength and supply bars for land formations, plus a clearer operational status for selected units.
+- Reorganized diplomacy, save/load and map controls into two compact rows to reduce toolbar crowding.
+- Kept combat, movement, economy, diplomacy rules and the save format unchanged.
+
 ## 1.0.2 - Cartography and unit-counter refinement
 - Added a restrained ocean-current layer, cartographic frame, compass, zoom readout and Persian unit legend.
 - Reworked capital markers into clearer star glyphs and added a tactical reticle for the selected army.
