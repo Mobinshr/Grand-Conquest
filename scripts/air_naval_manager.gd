@@ -8,6 +8,8 @@ var fleets: Array = []
 var selected_type: String = ""
 var selected_id: String = ""
 var _war_checker: Callable
+var _visual_update_elapsed: float = 0.0
+const VISUAL_UPDATE_INTERVAL: float = 1.0 / 20.0
 
 
 func _init(war_checker: Callable) -> void:
@@ -94,6 +96,7 @@ func issue_order(destination: Vector2) -> bool:
 
 func tick(delta: float) -> void:
     var changed := false
+    var movement_finished := false
     for forces in [air_wings, fleets]:
         for force in forces:
             if bool(force.get("destroyed", false)) or not bool(force.get("moving", false)):
@@ -105,14 +108,17 @@ func tick(delta: float) -> void:
             if current.distance_to(target) <= step:
                 force["position"] = target
                 force["moving"] = false
+                movement_finished = true
                 operation_event.emit("%s به محدودهٔ مأموریت رسید." % str(force.get("name", "یگان")))
             else:
                 force["position"] = current.move_toward(target, step)
             changed = true
 
     if changed:
-        forces_changed.emit(air_wings, fleets, selected_type, selected_id)
-
+        _visual_update_elapsed += maxf(delta, 0.0)
+        if _visual_update_elapsed >= VISUAL_UPDATE_INTERVAL or movement_finished:
+            _visual_update_elapsed = 0.0
+            forces_changed.emit(air_wings, fleets, selected_type, selected_id)
 
 func advance_day(_day: int, _month: int, _year: int) -> void:
     _resolve_domain(air_wings, "هوایی")
