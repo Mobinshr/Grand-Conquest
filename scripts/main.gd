@@ -489,7 +489,7 @@ func _on_map_tapped(map_position: Vector2) -> void:
 func _update_economy_panel() -> void:
     if _economy_manager == null or not is_instance_valid(_economy_label):
         return
-    var summary := _economy_manager.get_country_summary(_selected_country_id)
+    var summary: String = _economy_manager.get_country_summary(_selected_country_id)
     _economy_label.text = _to_persian_digits(summary)
 
 
