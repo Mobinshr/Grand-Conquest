@@ -467,14 +467,6 @@ func _launch_game(continue_saved_game: bool) -> void:
         _footer_label.text = "ورود به بازی انجام نشد؛ صحنهٔ بازی بارگذاری نشد."
 
 
-func _save_settings() -> void:
-    _settings.set_value("default_speed", _speed_picker.get_selected_id())
-    _settings.set_value("auto_save", _auto_save_toggle.button_pressed)
-    _settings.set_value("confirm_new_game", _confirm_new_game_toggle.button_pressed)
-    if _settings.save():
-        _show_home("تنظیمات ذخیره شد.")
-    else:
-        _footer_label.text = "ذخیرهٔ تنظیمات انجام نشد."
 
 
 func _has_valid_save() -> bool:
