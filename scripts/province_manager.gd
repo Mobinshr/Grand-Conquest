@@ -9,6 +9,7 @@ var _controllers: Dictionary = {}
 var _countries_by_id: Dictionary = {}
 var _armies: Array = []
 var _war_checker: Callable
+var _unit_province_by_id: Dictionary = {}
 
 
 func _init(countries: Array, armies: Array, war_checker: Callable) -> void:
@@ -53,6 +54,7 @@ func _load_provinces() -> void:
 		_province_by_id[province_id] = province
 		_controllers[province_id] = country_id
 
+	_remember_army_provinces()
 	provinces_changed.emit(provinces, get_controllers())
 
 
@@ -135,6 +137,19 @@ func get_frontlines() -> Array:
 	return lines
 
 
+func _remember_army_provinces() -> void:
+	_unit_province_by_id.clear()
+	for unit in _armies:
+		if not unit is Dictionary:
+			continue
+		var unit_id := str(unit.get("id", ""))
+		if unit_id.is_empty():
+			continue
+		var position: Vector2 = unit.get("position", Vector2.ZERO)
+		var province := get_province_at(position)
+		_unit_province_by_id[unit_id] = str(province.get("id", ""))
+
+
 func check_captures() -> void:
 	for unit in _armies:
 		if not unit is Dictionary:
@@ -143,12 +158,15 @@ func check_captures() -> void:
 			continue
 
 		var attacker_country := str(unit.get("country_id", ""))
+		var unit_id := str(unit.get("id", ""))
 		var position: Vector2 = unit.get("position", Vector2.ZERO)
 		var province := get_province_at(position)
-		if province.is_empty():
+		var province_id := str(province.get("id", ""))
+		var previous_province_id := str(_unit_province_by_id.get(unit_id, ""))
+		_unit_province_by_id[unit_id] = province_id
+		if province_id.is_empty() or province_id == previous_province_id:
 			continue
 
-		var province_id := str(province.get("id", ""))
 		var defender_country := str(province.get("country_id", ""))
 		var current_controller := get_controller(province_id)
 		if defender_country == attacker_country or current_controller == attacker_country:
