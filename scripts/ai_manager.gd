@@ -139,3 +139,12 @@ func get_player_country_id() -> String:
 
 func is_country_ai_controlled(country_id: String) -> bool:
     return _controlled_country_ids.has(country_id)
+
+
+func get_save_state() -> Dictionary:
+    return {"day_counter": _day_counter}
+
+
+func load_save_state(state: Dictionary) -> bool:
+    _day_counter = maxi(0, int(state.get("day_counter", 0)))
+    return true
