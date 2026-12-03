@@ -59,6 +59,32 @@ func _run_tests() -> void:
         Callable(combat_manager, "is_at_war")
     )
     assert(province_manager.provinces.size() >= 7, "The central European theatre must contain at least seven operational areas.")
+    assert(
+        province_manager.get_network_validation_errors().is_empty(),
+        "Every operational-area link must reference an existing area and be reciprocal."
+    )
+    var routed_destination := Vector2(559.0, 165.0)
+    var movement_route: Array = province_manager.get_movement_route(
+        Vector2(522.0, 166.0),
+        routed_destination,
+        "GER"
+    )
+    assert(
+        movement_route.size() >= 2,
+        "A connected land route must be found from western Germany to the Warsaw area."
+    )
+    assert(
+        (movement_route[movement_route.size() - 1] as Vector2).distance_to(routed_destination) < 0.01,
+        "A movement route must terminate at the requested destination."
+    )
+    assert(
+        province_manager.get_movement_route(
+            Vector2(522.0, 166.0),
+            Vector2(100.0, 100.0),
+            "GER"
+        ).is_empty(),
+        "A land army must not receive a route to a point outside the operational-area network."
+    )
     assert(province_manager.get_frontlines().size() >= 2, "Germany and Poland must have a visible frontline.")
     assert(combat_manager.is_at_war("GER", "POL"), "Germany and Poland must be at war on 1 September 1939.")
 
@@ -140,9 +166,18 @@ func _run_tests() -> void:
             "destroyed": false
         }
     ]
+    ai_test_armies[0]["position"] = Vector2(522.0, 166.0)
+    ai_test_armies[1]["position"] = Vector2(559.0, 165.0)
+    var ai_combat_test = CombatManager.new(historical_countries, ai_test_armies)
+    var ai_province_manager = ProvinceManager.new(
+        historical_countries,
+        ai_test_armies,
+        Callable(ai_combat_test, "is_at_war")
+    )
     var ai_manager = AIManager.new(
         ai_test_armies,
-        Callable(province_combat, "is_at_war")
+        Callable(ai_combat_test, "is_at_war"),
+        Callable(ai_province_manager, "get_movement_route")
     )
     assert(ai_manager.get_player_country_id() == "GER", "Germany must remain the configured player country.")
     assert(ai_manager.is_country_ai_controlled("POL"), "Poland must be controlled by the initial AI.")
@@ -162,11 +197,39 @@ func _run_tests() -> void:
     )
     var ai_target: Vector2 = ai_test_armies[1].get("target", Vector2.ZERO)
     assert(
-        ai_target == Vector2(300.0, 100.0),
+        ai_target == Vector2(522.0, 166.0),
         "The AI must target the nearest eligible enemy unit."
     )
+    assert(
+        not ai_test_armies[1].get("route", []).is_empty(),
+        "AI movement must use the same connected operational-area route system as player orders."
+    )
 
-    print("Gameplay smoke tests passed: CShapes 1939 map, combat, casualties, operational-area capture, frontlines, capital area and country AI.")
+    var movement_manager = ArmyManager.new()
+    var movement_unit := _find_unit(movement_manager.armies, "GER-INF-1")
+    assert(not movement_unit.is_empty(), "A German infantry unit must be available for route movement tests.")
+    var movement_start: Vector2 = movement_unit.get("position", Vector2.ZERO)
+    var movement_manager_route: Array = ai_province_manager.get_movement_route(
+        movement_start,
+        routed_destination,
+        "GER"
+    )
+    assert(not movement_manager_route.is_empty(), "The movement manager test must receive a connected route.")
+    movement_manager.select_unit("GER-INF-1")
+    assert(
+        movement_manager.issue_move(routed_destination, movement_manager_route),
+        "The army manager must accept a connected route."
+    )
+    movement_manager.tick(0.25)
+    var moved_unit := _find_unit(movement_manager.armies, "GER-INF-1")
+    var moved_position: Vector2 = moved_unit.get("position", movement_start)
+    assert(
+        moved_position.distance_to(movement_start) > 0.1
+        and moved_position.distance_to(routed_destination) > 1.0,
+        "Army movement must consume route waypoints over time instead of teleporting to the destination."
+    )
+
+    print("Gameplay smoke tests passed: CShapes 1939 map, combat, casualties, operational-area capture, reciprocal frontlines, connected routing, AI routing and waypoint movement.")
     quit(0)
 
 
