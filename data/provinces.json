@@ -16,7 +16,7 @@
       "name": "بخش شمالی آلمان",
       "center": [532.0, 161.0],
       "capital": false,
-      "neighbors": ["GER-WEST", "GER-SOUTH", "POL-NORTH"],
+      "neighbors": ["GER-WEST", "GER-SOUTH", "POL-WEST", "POL-NORTH"],
       "polygon": [[527,154],[539,153],[543,163],[529,168]]
     },
     {
