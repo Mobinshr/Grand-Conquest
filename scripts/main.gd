@@ -184,7 +184,7 @@ func _load_country_data() -> void:
 
 func _build_interface() -> void:
     var background := ColorRect.new()
-    background.color = Color("#080f18")
+    background.color = Color("#071321")
     background.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
     background.mouse_filter = Control.MOUSE_FILTER_IGNORE
     add_child(background)
@@ -209,8 +209,8 @@ func _build_interface() -> void:
 
 
 func _build_header(parent: VBoxContainer) -> void:
-    var panel := _make_panel(Color("#17283a"), Color("#344b60"))
-    panel.custom_minimum_size = Vector2(0, 54)
+    var panel := _make_panel(Color("#12263a"), Color("#3d5d78"))
+    panel.custom_minimum_size = Vector2(0, 62)
     parent.add_child(panel)
 
     var row := HBoxContainer.new()
@@ -240,7 +240,7 @@ func _build_header(parent: VBoxContainer) -> void:
         speed_box.add_child(button)
         _speed_buttons.append(button)
 
-    _date_label = _make_label("", 15, Color("#f0d7a1"))
+    _date_label = _make_label("", 16, Color("#f4d79a"))
     _date_label.custom_minimum_size = Vector2(170, 0)
     _date_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
     row.add_child(_date_label)
@@ -255,11 +255,11 @@ func _build_header(parent: VBoxContainer) -> void:
     title_box.custom_minimum_size = Vector2(185, 0)
     row.add_child(title_box)
 
-    var title := _make_label("GRAND CONQUEST", 17, Color("#f3f6f8"))
+    var title := _make_label("GRAND CONQUEST", 18, Color("#f5f7fa"))
     title.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
     title_box.add_child(title)
 
-    var subtitle := _make_label("جنگ جهانی دوم  •  سناریوی ۱۹۳۹", 9, Color("#9eb2c4"))
+    var subtitle := _make_label("جنگ جهانی دوم  •  سناریوی ۱۹۳۹", 10, Color("#a8bdce"))
     subtitle.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
     title_box.add_child(subtitle)
 
@@ -306,7 +306,7 @@ func _build_map(parent: VBoxContainer) -> void:
 
 
 func _build_country_picker(parent: VBoxContainer) -> void:
-    _country_panel = _make_panel(Color("#142337"), Color("#425c72"))
+    _country_panel = _make_panel(Color("#11253a"), Color("#466681"))
     _country_panel.custom_minimum_size = Vector2(0, 54)
     _country_panel.visible = false
     parent.add_child(_country_panel)
@@ -332,8 +332,8 @@ func _build_country_picker(parent: VBoxContainer) -> void:
 
 
 func _build_bottom_dock(parent: VBoxContainer) -> void:
-    var panel := _make_panel(Color("#152538"), Color("#3d566d"))
-    panel.custom_minimum_size = Vector2(0, 128)
+    var panel := _make_panel(Color("#12263a"), Color("#46627b"))
+    panel.custom_minimum_size = Vector2(0, 136)
     parent.add_child(panel)
 
     var outer := VBoxContainer.new()
@@ -350,7 +350,7 @@ func _build_bottom_dock(parent: VBoxContainer) -> void:
     country_box.add_theme_constant_override("separation", 1)
     main_row.add_child(country_box)
 
-    var country_caption := _make_label("کشور انتخاب‌شده", 9, Color("#90a7bb"))
+    var country_caption := _make_label("کشور انتخاب‌شده", 9, Color("#a1b7c8"))
     country_caption.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
     country_box.add_child(country_caption)
 
@@ -456,7 +456,7 @@ func _build_status(parent: VBoxContainer) -> void:
     var status := _make_label(
         "نسخهٔ " + VERSION_TEXT + "  •  نقشهٔ تاریخی جهان؛ مناطق عملیاتی اروپا آزمایشی هستند",
         8,
-        Color("#71869a")
+        Color("#8198ab")
     )
     status.size_flags_horizontal = Control.SIZE_EXPAND_FILL
     row.add_child(status)
@@ -942,24 +942,44 @@ func _make_button(value: String, minimum_size: Vector2) -> Button:
     button.custom_minimum_size = minimum_size
     button.focus_mode = Control.FOCUS_NONE
     button.add_theme_font_size_override("font_size", 11)
-    button.add_theme_color_override("font_color", Color("#e5edf4"))
+    button.add_theme_color_override("font_color", Color("#e8f0f5"))
+    button.add_theme_color_override("font_hover_color", Color("#ffffff"))
+    button.add_theme_color_override("font_pressed_color", Color("#ffe2a2"))
+    button.add_theme_color_override("font_disabled_color", Color("#72869a"))
     button.add_theme_stylebox_override(
         "normal",
-        _panel_style(Color("#22384c"), Color("#405a70"))
+        _button_style(Color("#1b354b"), Color("#3d5c74"))
     )
     button.add_theme_stylebox_override(
         "hover",
-        _panel_style(Color("#304b63"), Color("#718ba0"))
+        _button_style(Color("#2a4b64"), Color("#7d9bb1"))
     )
     button.add_theme_stylebox_override(
         "pressed",
-        _panel_style(Color("#49657d"), Color("#a0b7c8"))
+        _button_style(Color("#425f77"), Color("#f0c77b"))
     )
     button.add_theme_stylebox_override(
         "focus",
-        _panel_style(Color("#304b63"), Color("#718ba0"))
+        _button_style(Color("#25445c"), Color("#7d9bb1"))
+    )
+    button.add_theme_stylebox_override(
+        "disabled",
+        _button_style(Color("#142638"), Color("#2a4053"))
     )
     return button
+
+
+func _button_style(background: Color, border: Color) -> StyleBoxFlat:
+    var style := StyleBoxFlat.new()
+    style.bg_color = background
+    style.border_color = border
+    style.set_border_width_all(1)
+    style.set_corner_radius_all(7)
+    style.content_margin_left = 8
+    style.content_margin_right = 8
+    style.content_margin_top = 5
+    style.content_margin_bottom = 5
+    return style
 
 
 func _make_panel(background: Color, border: Color) -> PanelContainer:
@@ -973,11 +993,14 @@ func _panel_style(background: Color, border: Color) -> StyleBoxFlat:
     style.bg_color = background
     style.border_color = border
     style.set_border_width_all(1)
-    style.set_corner_radius_all(8)
-    style.content_margin_left = 9
-    style.content_margin_right = 9
-    style.content_margin_top = 5
-    style.content_margin_bottom = 5
+    style.set_corner_radius_all(10)
+    style.shadow_color = Color("#020812", 0.28)
+    style.shadow_size = 7
+    style.shadow_offset = Vector2(0.0, 2.0)
+    style.content_margin_left = 11
+    style.content_margin_right = 11
+    style.content_margin_top = 7
+    style.content_margin_bottom = 7
     return style
 
 
