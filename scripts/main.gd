@@ -8,13 +8,14 @@ const ProvinceManager = preload("res://scripts/province_manager.gd")
 const AIManager = preload("res://scripts/ai_manager.gd")
 const EconomyManager = preload("res://scripts/economy_manager.gd")
 const LogisticsManager = preload("res://scripts/logistics_manager.gd")
+const AirNavalManager = preload("res://scripts/air_naval_manager.gd")
 
 const MONTH_NAMES: Array[String] = [
     "", "ژانویه", "فوریه", "مارس", "آوریل", "مه", "ژوئن",
     "ژوئیه", "اوت", "سپتامبر", "اکتبر", "نوامبر", "دسامبر"
 ]
 
-const VERSION_TEXT := "۰.۹.۰"
+const VERSION_TEXT := "۰.۱۰.۰"
 
 var _countries: Array = []
 var _country_by_id: Dictionary = {}
@@ -26,6 +27,7 @@ var _province_manager
 var _ai_manager
 var _economy_manager
 var _logistics_manager
+var _air_naval_manager
 var _world_map
 
 var _date_label: Label
@@ -68,6 +70,9 @@ func _ready() -> void:
         _economy_manager,
         _province_manager
     )
+    _air_naval_manager = AirNavalManager.new(
+        Callable(_combat_manager, "is_at_war")
+    )
 
     _province_manager.provinces_changed.connect(_on_provinces_changed)
     _province_manager.province_captured.connect(_on_province_captured)
@@ -78,6 +83,9 @@ func _ready() -> void:
     _clock.date_changed.connect(_ai_manager.advance_day)
     _economy_manager.economy_changed.connect(_on_economy_changed)
     _logistics_manager.logistics_updated.connect(_on_logistics_updated)
+    _air_naval_manager.forces_changed.connect(_on_air_naval_forces_changed)
+    _air_naval_manager.operation_event.connect(_on_air_naval_event)
+    _clock.date_changed.connect(_air_naval_manager.advance_day)
     _army_manager.armies_changed.connect(_on_armies_changed)
     _combat_manager.combat_event.connect(_on_combat_event)
     _combat_manager.country_captured.connect(_on_country_captured)
@@ -93,6 +101,7 @@ func _process(delta: float) -> void:
     _clock.tick(delta)
     var game_delta := delta * float(_clock.speed)
     _army_manager.tick(game_delta)
+    _air_naval_manager.tick(game_delta)
     _combat_manager.check_for_battles()
     _province_manager.check_captures()
     _combat_manager.check_conquests()
@@ -262,10 +271,18 @@ func _build_map(parent: VBoxContainer) -> void:
         _province_manager.get_frontlines()
     )
     _world_map.set_armies(_army_manager.armies, _army_manager.selected_id)
+    _world_map.set_air_naval_forces(
+        _air_naval_manager.air_wings,
+        _air_naval_manager.fleets,
+        _air_naval_manager.selected_type,
+        _air_naval_manager.selected_id
+    )
     _world_map.country_selected.connect(_select_country)
     _world_map.unit_selected.connect(_on_unit_selected)
     _world_map.map_tapped.connect(_on_map_tapped)
     _world_map.province_selected.connect(_on_province_selected)
+    _world_map.special_force_selected.connect(_on_special_force_selected)
+    _world_map.special_force_destination_tapped.connect(_on_special_force_destination_tapped)
     map_host.add_child(_world_map)
 
 
@@ -438,6 +455,7 @@ func _select_country(country_id: String) -> void:
 
 func _on_country_button_pressed(country_id: String) -> void:
     _clear_unit_selection()
+    _air_naval_manager.clear_selection()
     _country_panel.visible = false
     _country_picker_button.button_pressed = false
     _country_picker_button.text = "کشورها"
@@ -445,6 +463,7 @@ func _on_country_button_pressed(country_id: String) -> void:
 
 
 func _on_unit_selected(unit_id: String) -> void:
+    _air_naval_manager.clear_selection()
     _army_manager.select_unit(unit_id)
     var unit: Dictionary = _army_manager.get_selected_unit()
     if not unit.is_empty():
@@ -453,6 +472,72 @@ func _on_unit_selected(unit_id: String) -> void:
             _command_label.text = "این یگان در نبرد است و تا پایان درگیری حرکت نمی‌کند."
         else:
             _command_label.text = "یگان انتخاب شد؛ برای صدور فرمان، مقصد را روی نقشه لمس کنید."
+
+
+func _on_special_force_selected(force_type: String, force_id: String) -> void:
+    _army_manager.clear_selection()
+    if not _air_naval_manager.select_force(force_type, force_id):
+        return
+    var force: Dictionary = _air_naval_manager.get_selected_force()
+    if force.is_empty():
+        return
+    _select_country(str(force.get("country_id", "")))
+    _update_special_force_panel()
+    _command_label.text = "یگان انتخاب شد؛ برای اجرای مأموریت گشت، مقصد را روی نقشه لمس کنید."
+
+
+func _on_special_force_destination_tapped(map_position: Vector2) -> void:
+    var destination := Vector2(
+        clampf(map_position.x, 0.0, 1000.0),
+        clampf(map_position.y, 0.0, 500.0)
+    )
+    if _air_naval_manager.issue_order(destination):
+        var force_type: String = _air_naval_manager.selected_type
+        _command_label.text = "مأموریت گشت هوایی ثبت شد." if force_type == "air" else "ناوگان به مقصد دریایی حرکت می‌کند."
+    else:
+        _command_label.text = "مقصد مأموریت باید از موقعیت فعلی فاصله داشته باشد."
+
+
+func _on_air_naval_forces_changed(
+    air_wings: Array,
+    fleets: Array,
+    selected_type: String,
+    selected_id: String
+) -> void:
+    if is_instance_valid(_world_map):
+        _world_map.set_air_naval_forces(
+            air_wings,
+            fleets,
+            selected_type,
+            selected_id
+        )
+    if not selected_id.is_empty():
+        _update_special_force_panel()
+
+
+func _update_special_force_panel() -> void:
+    var force: Dictionary = _air_naval_manager.get_selected_force()
+    if force.is_empty():
+        return
+
+    var force_type: String = _air_naval_manager.selected_type
+    _army_name_label.text = str(force.get("name", "یگان"))
+    var quantity := int(force.get("aircraft", 0)) if force_type == "air" else int(force.get("ships", 0))
+    var quantity_label := "هواپیما" if force_type == "air" else "شناور"
+    var strength := int(force.get("strength", 0))
+    var mission := "در حال حرکت" if bool(force.get("moving", false)) else (
+        "گشت فعال" if str(force.get("mission", "reserve")) != "reserve" else "ذخیره"
+    )
+    _army_details_label.text = "%s  •  قدرت %s  •  %s %s" % [
+        quantity_label,
+        _to_persian_digits(str(strength)),
+        _to_persian_digits(str(quantity)),
+        mission
+    ]
+
+
+func _on_air_naval_event(message: String) -> void:
+    _battle_log_label.text = message
 
 
 func _on_map_tapped(map_position: Vector2) -> void:
@@ -605,6 +690,7 @@ func _on_country_captured(
 
 func _clear_unit_selection() -> void:
     _army_manager.clear_selection()
+    _air_naval_manager.clear_selection()
 
 
 func _on_speed_pressed(speed: int) -> void:

@@ -7,6 +7,7 @@ const ProvinceManager = preload("res://scripts/province_manager.gd")
 const AIManager = preload("res://scripts/ai_manager.gd")
 const EconomyManager = preload("res://scripts/economy_manager.gd")
 const LogisticsManager = preload("res://scripts/logistics_manager.gd")
+const AirNavalManager = preload("res://scripts/air_naval_manager.gd")
 
 
 func _initialize() -> void:
@@ -426,7 +427,88 @@ func _run_tests() -> void:
         "An adequately supplied attacker must inflict more damage than an isolated attacker."
     )
 
-    print("Gameplay smoke tests passed: historical map, combat, capture, connected movement, AI, economy production, stockpile limits, capital supply, isolation, daily consumption and supply-scaled combat.")
+    print("Checkpoint: capital supply and logistics checks passed")
+
+    var air_naval_test = AirNavalManager.new(Callable(combat_manager, "is_at_war"))
+    assert(
+        air_naval_test.air_wings.size() >= 4 and air_naval_test.fleets.size() >= 4,
+        "The scenario must load sample air wings and naval fleets."
+    )
+
+    var german_air := _find_unit(air_naval_test.air_wings, "GER-AIR-1")
+    var polish_air := _find_unit(air_naval_test.air_wings, "POL-AIR-1")
+    assert(not german_air.is_empty() and not polish_air.is_empty(), "German and Polish air wings must be available.")
+    var air_start: Vector2 = german_air.get("position", Vector2.ZERO)
+    var air_target := air_start + Vector2(30.0, 0.0)
+    assert(
+        air_naval_test.select_force("air", "GER-AIR-1")
+        and air_naval_test.issue_order(air_target),
+        "The player must be able to assign an air patrol destination."
+    )
+    air_naval_test.tick(0.25)
+    var air_position: Vector2 = german_air.get("position", air_start)
+    assert(
+        air_position.distance_to(air_start) > 0.1
+        and air_position.distance_to(air_target) > 1.0,
+        "An air wing must move toward its patrol point over time."
+    )
+    var polish_air_strength := int(polish_air.get("strength", 0))
+    air_naval_test.advance_day(2, 9, 1939)
+    assert(
+        int(polish_air.get("strength", 0)) == polish_air_strength,
+        "A reserve air wing must not engage until it receives an active mission."
+    )
+
+    var german_fleet := _find_unit(air_naval_test.fleets, "GER-NAVAL-1")
+    var polish_fleet := _find_unit(air_naval_test.fleets, "POL-NAVAL-1")
+    assert(not german_fleet.is_empty() and not polish_fleet.is_empty(), "German and Polish fleets must be available.")
+    var fleet_start: Vector2 = german_fleet.get("position", Vector2.ZERO)
+    var fleet_target := fleet_start + Vector2(26.0, 0.0)
+    assert(
+        air_naval_test.select_force("naval", "GER-NAVAL-1")
+        and air_naval_test.issue_order(fleet_target),
+        "The player must be able to assign a naval patrol destination."
+    )
+    air_naval_test.tick(0.5)
+    var fleet_position: Vector2 = german_fleet.get("position", fleet_start)
+    assert(
+        fleet_position.distance_to(fleet_start) > 0.1
+        and fleet_position.distance_to(fleet_target) > 1.0,
+        "A fleet must move toward its sea patrol point over time."
+    )
+
+    german_air["position"] = Vector2(532.0, 150.0)
+    polish_air["position"] = Vector2(556.0, 150.0)
+    german_air["mission"] = "patrol"
+    polish_air["mission"] = "patrol"
+    german_air["moving"] = false
+    polish_air["moving"] = false
+    var german_air_strength := int(german_air.get("strength", 0))
+    polish_air_strength = int(polish_air.get("strength", 0))
+    air_naval_test.advance_day(3, 9, 1939)
+    assert(
+        int(german_air.get("strength", 0)) < german_air_strength
+        and int(polish_air.get("strength", 0)) < polish_air_strength,
+        "Active hostile air patrols in range must exchange combat damage."
+    )
+
+    german_fleet["position"] = Vector2(520.0, 132.0)
+    polish_fleet["position"] = Vector2(550.0, 132.0)
+    german_fleet["mission"] = "patrol"
+    polish_fleet["mission"] = "patrol"
+    german_fleet["moving"] = false
+    polish_fleet["moving"] = false
+    var german_fleet_strength := int(german_fleet.get("strength", 0))
+    var polish_fleet_strength := int(polish_fleet.get("strength", 0))
+    air_naval_test.advance_day(4, 9, 1939)
+    assert(
+        int(german_fleet.get("strength", 0)) < german_fleet_strength
+        and int(polish_fleet.get("strength", 0)) < polish_fleet_strength,
+        "Active hostile fleets within naval engagement range must exchange combat damage."
+    )
+    print("Checkpoint: air and naval movement, reserve posture and domain combat checks passed")
+
+    print("Gameplay smoke tests passed: historical map, combat, connected movement, AI, economy, capital logistics, supply effects, air patrol movement, naval movement and domain combat.")
     quit(0)
 
 
