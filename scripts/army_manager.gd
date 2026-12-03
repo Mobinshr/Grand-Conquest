@@ -32,6 +32,10 @@ func _load_armies() -> void:
 			continue
 
 		unit["position"] = Vector2(float(coordinates[0]), float(coordinates[1]))
+		unit["initial_strength"] = maxf(float(unit.get("strength", 0)), 1.0)
+		unit["supply_level"] = 1.0
+		unit["supply_covered"] = false
+		unit["supply_connected"] = false
 		unit["target"] = Vector2.ZERO
 		unit["route"] = []
 		unit["moving"] = false
@@ -90,7 +94,16 @@ func tick(delta: float) -> void:
 
 		var current: Vector2 = unit.get("position", Vector2.ZERO)
 		var route: Array = unit.get("route", [])
-		var remaining_step := maxf(float(unit.get("speed", 17.0)), 1.0) * maxf(delta, 0.0)
+		var supply_factor := lerpf(
+			0.55,
+			1.0,
+			clampf(float(unit.get("supply_level", 1.0)), 0.0, 1.0)
+		)
+		var remaining_step := (
+			maxf(float(unit.get("speed", 17.0)), 1.0)
+			* maxf(delta, 0.0)
+			* supply_factor
+		)
 
 		while remaining_step > 0.001 and not route.is_empty():
 			var waypoint = route[0]
