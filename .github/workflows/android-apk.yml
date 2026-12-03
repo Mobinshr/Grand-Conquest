@@ -14,6 +14,8 @@ on:
       - "tools/**"
       - "DATA_SOURCES.md"
       - "README.md"
+      - "CHANGELOG.md"
+      - "assets/**"
       - "QUALITY.md"
   workflow_dispatch:
 
@@ -251,17 +253,29 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
-      - name: Publish APK GitHub prerelease
+      - name: Convert previous prereleases into regular releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          while IFS= read -r RELEASE_ID; do
+            test -n "$RELEASE_ID" || continue
+            gh api --method PATCH "repos/${GITHUB_REPOSITORY}/releases/${RELEASE_ID}" \
+              -F prerelease=false -f make_latest=false >/dev/null
+          done < <(gh api --paginate --jq '.[].id' "repos/${GITHUB_REPOSITORY}/releases?per_page=100")
+
+      - name: Publish APK GitHub Release
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ steps.app_version.outputs.tag }}
           target_commitish: ${{ github.sha }}
           name: Grand Conquest ${{ steps.app_version.outputs.tag }}
-          prerelease: true
-          make_latest: false
+          prerelease: false
+          make_latest: true
           fail_on_unmatched_files: true
           body: |
-            Grand Conquest ${{ steps.app_version.outputs.tag }} - Android ARM64 test build.
+            Grand Conquest ${{ steps.app_version.outputs.tag }} - Android ARM64 release.
 
             App version: ${{ steps.app_version.outputs.name }}
             Version code: ${{ steps.app_version.outputs.code }}
