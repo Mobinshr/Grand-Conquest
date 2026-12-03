@@ -3,6 +3,7 @@ extends SceneTree
 const ArmyManager = preload("res://scripts/army_manager.gd")
 const CombatManager = preload("res://scripts/combat_manager.gd")
 const MainScript = preload("res://scripts/main.gd")
+const WorldMap = preload("res://scripts/world_map.gd")
 const ProvinceManager = preload("res://scripts/province_manager.gd")
 const AIManager = preload("res://scripts/ai_manager.gd")
 const EconomyManager = preload("res://scripts/economy_manager.gd")
@@ -26,10 +27,28 @@ func _run_tests() -> void:
     assert(ResourceLoader.load("res://scenes/main.tscn") is PackedScene, "The project entry scene must load the main menu.")
     assert(ResourceLoader.load("res://scenes/game.tscn") is PackedScene, "The gameplay scene must be available to the menu.")
 
+    var map_options_test = WorldMap.new()
+    map_options_test.set_display_options({
+        "show_country_labels": false,
+        "show_capital_markers": false,
+        "show_frontlines": false,
+        "show_unit_markers": false
+    })
+    assert(
+        not map_options_test.show_country_labels
+        and not map_options_test.show_capital_markers
+        and not map_options_test.show_frontlines
+        and not map_options_test.show_unit_markers,
+        "Map visibility settings must be applied to the live map renderer."
+    )
+    map_options_test.free()
+
     assert(AppUpdater.is_version_newer("1.0.5", "1.0.4"), "The updater must detect a newer semantic version.")
     assert(AppUpdater.is_version_newer("1.1.0", "1.0.9"), "The updater must compare numeric version segments.")
     assert(not AppUpdater.is_version_newer("1.0.4", "1.0.5"), "The updater must reject older releases.")
     assert(not AppUpdater.is_version_newer("1.0.5", "1.0.5"), "The updater must treat matching versions as current.")
+    assert(not AppUpdater.is_version_newer("1.0", "1.0.5"), "The updater must reject incomplete version strings.")
+    assert(not AppUpdater.is_version_newer("1.x.5", "1.0.4"), "The updater must reject malformed version strings.")
 
     var settings_test_path := "user://grand-conquest-menu-settings-test.json"
     var settings_test := GameSettings.new(settings_test_path)
