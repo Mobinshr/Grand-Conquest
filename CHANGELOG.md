@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.6.2 - Operational-area control refinement
+- Updated operational-area control when armies enter a new area.
+- Preserved the scenario's initial territorial control before any movement orders.
+- Added automated regression coverage for starting positions and capture after entry.
+
 ## 0.6.0 - Historical world map for September 1939
 - Replaced hand-drawn schematic continents and 21 coarse country polygons with dated CShapes 2.0 country-boundary features valid on 1 September 1939
 - Added a build-time downloader/converter that projects, simplifies and prepares the historical vector map for mobile rendering
