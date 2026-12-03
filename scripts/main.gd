@@ -520,7 +520,7 @@ func _update_special_force_panel() -> void:
     if force.is_empty():
         return
 
-    var force_type := _air_naval_manager.selected_type
+    var force_type: String = _air_naval_manager.selected_type
     _army_name_label.text = str(force.get("name", "یگان"))
     var quantity := int(force.get("aircraft", 0)) if force_type == "air" else int(force.get("ships", 0))
     var quantity_label := "هواپیما" if force_type == "air" else "شناور"
