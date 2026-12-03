@@ -3,6 +3,7 @@ extends SceneTree
 const ArmyManager = preload("res://scripts/army_manager.gd")
 const CombatManager = preload("res://scripts/combat_manager.gd")
 const MainScript = preload("res://scripts/main.gd")
+const WorldMap = preload("res://scripts/world_map.gd")
 const ProvinceManager = preload("res://scripts/province_manager.gd")
 const AIManager = preload("res://scripts/ai_manager.gd")
 const EconomyManager = preload("res://scripts/economy_manager.gd")
@@ -13,6 +14,7 @@ const GameClock = preload("res://scripts/game_clock.gd")
 const SaveManager = preload("res://scripts/save_manager.gd")
 const GameSettings = preload("res://scripts/game_settings.gd")
 const MainMenuScript = preload("res://scripts/main_menu.gd")
+const AppUpdater = preload("res://scripts/app_updater.gd")
 
 
 func _initialize() -> void:
@@ -25,24 +27,68 @@ func _run_tests() -> void:
     assert(ResourceLoader.load("res://scenes/main.tscn") is PackedScene, "The project entry scene must load the main menu.")
     assert(ResourceLoader.load("res://scenes/game.tscn") is PackedScene, "The gameplay scene must be available to the menu.")
 
+    var map_options_test = WorldMap.new()
+    map_options_test.set_display_options({
+        "show_country_labels": false,
+        "show_capital_markers": false,
+        "show_frontlines": false,
+        "show_unit_markers": false
+    })
+    assert(
+        not map_options_test.show_country_labels
+        and not map_options_test.show_capital_markers
+        and not map_options_test.show_frontlines
+        and not map_options_test.show_unit_markers,
+        "Map visibility settings must be applied to the live map renderer."
+    )
+    map_options_test.free()
+
+    assert(AppUpdater.is_version_newer("1.0.5", "1.0.4"), "The updater must detect a newer semantic version.")
+    assert(AppUpdater.is_version_newer("1.1.0", "1.0.9"), "The updater must compare numeric version segments.")
+    assert(not AppUpdater.is_version_newer("1.0.4", "1.0.5"), "The updater must reject older releases.")
+    assert(not AppUpdater.is_version_newer("1.0.5", "1.0.5"), "The updater must treat matching versions as current.")
+    assert(not AppUpdater.is_version_newer("1.0", "1.0.5"), "The updater must reject incomplete version strings.")
+    assert(not AppUpdater.is_version_newer("1.x.5", "1.0.4"), "The updater must reject malformed version strings.")
+
     var settings_test_path := "user://grand-conquest-menu-settings-test.json"
     var settings_test := GameSettings.new(settings_test_path)
     assert(
         int(settings_test.get_value("default_speed", -1)) == 0
         and bool(settings_test.get_value("auto_save", false))
-        and bool(settings_test.get_value("confirm_new_game", false)),
-        "Menu settings must provide safe defaults."
+        and int(settings_test.get_value("auto_save_interval_days", -1)) == 1
+        and bool(settings_test.get_value("confirm_new_game", false))
+        and bool(settings_test.get_value("confirm_return_to_menu", false))
+        and bool(settings_test.get_value("show_country_labels", false))
+        and bool(settings_test.get_value("show_capital_markers", false))
+        and bool(settings_test.get_value("show_frontlines", false))
+        and bool(settings_test.get_value("show_unit_markers", false))
+        and bool(settings_test.get_value("battle_notifications", false)),
+        "All ten menu settings must provide safe defaults."
     )
     settings_test.set_value("default_speed", 4)
     settings_test.set_value("auto_save", false)
+    settings_test.set_value("auto_save_interval_days", 7)
     settings_test.set_value("confirm_new_game", false)
-    assert(settings_test.save(), "Menu settings must persist to local device storage.")
+    settings_test.set_value("confirm_return_to_menu", false)
+    settings_test.set_value("show_country_labels", false)
+    settings_test.set_value("show_capital_markers", false)
+    settings_test.set_value("show_frontlines", false)
+    settings_test.set_value("show_unit_markers", false)
+    settings_test.set_value("battle_notifications", false)
+    assert(settings_test.save(), "All ten menu settings must persist to local device storage.")
     var restored_settings := GameSettings.new(settings_test_path)
     assert(
         int(restored_settings.get_value("default_speed", -1)) == 4
         and not bool(restored_settings.get_value("auto_save", true))
-        and not bool(restored_settings.get_value("confirm_new_game", true)),
-        "Menu settings must restore the selected values."
+        and int(restored_settings.get_value("auto_save_interval_days", -1)) == 7
+        and not bool(restored_settings.get_value("confirm_new_game", true))
+        and not bool(restored_settings.get_value("confirm_return_to_menu", true))
+        and not bool(restored_settings.get_value("show_country_labels", true))
+        and not bool(restored_settings.get_value("show_capital_markers", true))
+        and not bool(restored_settings.get_value("show_frontlines", true))
+        and not bool(restored_settings.get_value("show_unit_markers", true))
+        and not bool(restored_settings.get_value("battle_notifications", true)),
+        "All ten menu settings must restore their saved values."
     )
     var settings_absolute_path := ProjectSettings.globalize_path(settings_test_path)
     assert(DirAccess.remove_absolute(settings_absolute_path) == OK, "The menu settings test must clean up its temporary file.")

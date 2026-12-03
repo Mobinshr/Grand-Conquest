@@ -4,9 +4,17 @@ const DEFAULT_SETTINGS_PATH := "user://grand-conquest-settings.json"
 const DEFAULT_SETTINGS: Dictionary = {
     "default_speed": 0,
     "auto_save": true,
-    "confirm_new_game": true
+    "auto_save_interval_days": 1,
+    "confirm_new_game": true,
+    "confirm_return_to_menu": true,
+    "show_country_labels": true,
+    "show_capital_markers": true,
+    "show_frontlines": true,
+    "show_unit_markers": true,
+    "battle_notifications": true
 }
 const VALID_SPEEDS: Array[int] = [0, 1, 2, 4, 8]
+const VALID_AUTOSAVE_INTERVALS: Array[int] = [1, 3, 7]
 
 var _settings_path: String
 var _values: Dictionary = {}
@@ -22,14 +30,22 @@ func get_value(key: String, fallback: Variant = null) -> Variant:
     return _values.get(key, fallback)
 
 
+func get_all() -> Dictionary:
+    return _values.duplicate(true)
+
+
 func set_value(key: String, value: Variant) -> void:
     if not DEFAULT_SETTINGS.has(key):
         return
-    if key == "default_speed":
-        var speed := int(value)
-        _values[key] = speed if speed in VALID_SPEEDS else 0
-    else:
-        _values[key] = bool(value)
+    match key:
+        "default_speed":
+            var speed := int(value)
+            _values[key] = speed if speed in VALID_SPEEDS else 0
+        "auto_save_interval_days":
+            var interval := int(value)
+            _values[key] = interval if interval in VALID_AUTOSAVE_INTERVALS else 1
+        _:
+            _values[key] = bool(value)
 
 
 func save() -> bool:
@@ -56,6 +72,6 @@ func _load() -> void:
     if not parsed is Dictionary:
         push_warning("Game settings are invalid JSON; defaults will be used.")
         return
-    set_value("default_speed", parsed.get("default_speed", DEFAULT_SETTINGS["default_speed"]))
-    set_value("auto_save", parsed.get("auto_save", DEFAULT_SETTINGS["auto_save"]))
-    set_value("confirm_new_game", parsed.get("confirm_new_game", DEFAULT_SETTINGS["confirm_new_game"]))
+    for key in DEFAULT_SETTINGS.keys():
+        if parsed.has(key):
+            set_value(str(key), parsed[key])

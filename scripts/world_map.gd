@@ -26,6 +26,11 @@ var selected_unit_id: String = ""
 var selected_force_type: String = ""
 var selected_force_id: String = ""
 
+var show_country_labels: bool = true
+var show_capital_markers: bool = true
+var show_frontlines: bool = true
+var show_unit_markers: bool = true
+
 var _zoom: float = 1.0
 var _camera_offset := Vector2.ZERO
 var _dragging: bool = false
@@ -87,6 +92,14 @@ func set_selected_country(country_id: String) -> void:
     queue_redraw()
 
 
+func set_display_options(options: Dictionary) -> void:
+    show_country_labels = bool(options.get("show_country_labels", true))
+    show_capital_markers = bool(options.get("show_capital_markers", true))
+    show_frontlines = bool(options.get("show_frontlines", true))
+    show_unit_markers = bool(options.get("show_unit_markers", true))
+    queue_redraw()
+
+
 func zoom_by(factor: float) -> void:
     _zoom = clampf(_zoom * factor, 0.65, 4.5)
     queue_redraw()
@@ -110,9 +123,11 @@ func _draw() -> void:
     _draw_country_borders()
     _draw_country_labels()
     _draw_provinces()
-    _draw_frontlines()
-    _draw_armies()
-    _draw_air_naval_forces()
+    if show_frontlines:
+        _draw_frontlines()
+    if show_unit_markers:
+        _draw_armies()
+        _draw_air_naval_forces()
     _draw_cartography_hud()
 
 
@@ -479,6 +494,11 @@ func _draw_country_borders() -> void:
 
 
 func _draw_country_labels() -> void:
+    if not show_country_labels:
+        if show_capital_markers and _zoom >= 1.25:
+            _draw_capital_markers()
+        return
+
     for country in _countries:
         if not country is Dictionary:
             continue
@@ -521,7 +541,7 @@ func _draw_country_labels() -> void:
             country_id == selected_country_id
         )
 
-    if _zoom >= 1.25:
+    if show_capital_markers and _zoom >= 1.25:
         _draw_capital_markers()
 
 
@@ -917,30 +937,31 @@ func _pan(screen_delta: Vector2) -> void:
 func _handle_map_tap(screen_point: Vector2) -> void:
     var map_point := _screen_to_map(screen_point)
 
-    for index in range(_armies.size() - 1, -1, -1):
-        var unit: Dictionary = _armies[index]
-        if bool(unit.get("destroyed", false)):
-            continue
-        var unit_position: Vector2 = unit.get("position", Vector2.ZERO)
-        if _map_to_screen(unit_position).distance_to(screen_point) <= 21.0:
-            unit_selected.emit(str(unit.get("id", "")))
-            return
+    if show_unit_markers:
+        for index in range(_armies.size() - 1, -1, -1):
+            var unit: Dictionary = _armies[index]
+            if bool(unit.get("destroyed", false)):
+                continue
+            var unit_position: Vector2 = unit.get("position", Vector2.ZERO)
+            if _map_to_screen(unit_position).distance_to(screen_point) <= 21.0:
+                unit_selected.emit(str(unit.get("id", "")))
+                return
 
-    for force in _fleets:
-        if not force is Dictionary or bool(force.get("destroyed", false)):
-            continue
-        var fleet_position: Vector2 = force.get("position", Vector2.ZERO)
-        if _map_to_screen(fleet_position).distance_to(screen_point) <= 16.0:
-            special_force_selected.emit("naval", str(force.get("id", "")))
-            return
+        for force in _fleets:
+            if not force is Dictionary or bool(force.get("destroyed", false)):
+                continue
+            var fleet_position: Vector2 = force.get("position", Vector2.ZERO)
+            if _map_to_screen(fleet_position).distance_to(screen_point) <= 16.0:
+                special_force_selected.emit("naval", str(force.get("id", "")))
+                return
 
-    for force in _air_wings:
-        if not force is Dictionary or bool(force.get("destroyed", false)):
-            continue
-        var air_position: Vector2 = force.get("position", Vector2.ZERO)
-        if _map_to_screen(air_position).distance_to(screen_point) <= 16.0:
-            special_force_selected.emit("air", str(force.get("id", "")))
-            return
+        for force in _air_wings:
+            if not force is Dictionary or bool(force.get("destroyed", false)):
+                continue
+            var air_position: Vector2 = force.get("position", Vector2.ZERO)
+            if _map_to_screen(air_position).distance_to(screen_point) <= 16.0:
+                special_force_selected.emit("air", str(force.get("id", "")))
+                return
 
     if not selected_unit_id.is_empty():
         map_tapped.emit(map_point)

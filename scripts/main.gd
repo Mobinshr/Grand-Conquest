@@ -18,7 +18,7 @@ const MONTH_NAMES: Array[String] = [
     "ژوئیه", "اوت", "سپتامبر", "اکتبر", "نوامبر", "دسامبر"
 ]
 
-const VERSION_TEXT := "۱.۰.۴"
+const VERSION_TEXT := "۱.۰.۵"
 
 var _countries: Array = []
 var _country_by_id: Dictionary = {}
@@ -34,6 +34,7 @@ var _air_naval_manager
 var _diplomacy_manager
 var _save_manager
 var _game_settings
+var _autosave_day_counter: int = 0
 var _world_map
 
 var _date_label: Label
@@ -298,6 +299,7 @@ func _build_map(parent: VBoxContainer) -> void:
     _world_map = WorldMap.new()
     _world_map.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
     _world_map.set_countries(_countries)
+    _world_map.set_display_options(_game_settings.get_all())
     _world_map.set_country_controllers(_combat_manager.get_country_controllers())
     _world_map.set_provinces(
         _province_manager.provinces,
@@ -529,6 +531,7 @@ func _build_bottom_dock(parent: VBoxContainer) -> void:
     _battle_log_label = _make_label("جنگ فعال: آلمان – لهستان", 9, Color("#e4a18e"))
     _battle_log_label.custom_minimum_size = Vector2(205, 0)
     _battle_log_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+    _battle_log_label.visible = bool(_game_settings.get_value("battle_notifications", true))
     status_row.add_child(_battle_log_label)
 
 func _build_status(parent: VBoxContainer) -> void:
@@ -665,7 +668,8 @@ func _update_special_force_panel() -> void:
     _army_supply_row.visible = false
 
 func _on_air_naval_event(message: String) -> void:
-    _battle_log_label.text = message
+    if bool(_game_settings.get_value("battle_notifications", true)):
+        _battle_log_label.text = message
 
 
 func _on_map_tapped(map_position: Vector2) -> void:
@@ -716,8 +720,14 @@ func _build_save_state() -> Dictionary:
 func _on_autosave_day_changed(_day: int, _month: int, _year: int) -> void:
     if not bool(_game_settings.get_value("auto_save", true)):
         return
+    _autosave_day_counter += 1
+    var interval := int(_game_settings.get_value("auto_save_interval_days", 1))
+    interval = interval if interval in [1, 3, 7] else 1
+    if _autosave_day_counter < interval:
+        return
+    _autosave_day_counter = 0
     if _save_manager.save_game(_build_save_state()):
-        _command_label.text = "ذخیرهٔ خودکار روزانه انجام شد."
+        _command_label.text = "ذخیرهٔ خودکار پس از %s روز بازی انجام شد." % _to_persian_digits(str(interval))
 
 
 func _refresh_save_buttons() -> void:
@@ -869,7 +879,8 @@ func _on_diplomacy_changed(country_a: String, country_b: String, summary: String
 
 
 func _on_diplomacy_event(message: String) -> void:
-    _battle_log_label.text = message
+    if bool(_game_settings.get_value("battle_notifications", true)):
+        _battle_log_label.text = message
     _on_provinces_changed(
         _province_manager.provinces,
         _province_manager.get_controllers()
@@ -983,11 +994,12 @@ func _on_province_captured(
     province_name: String,
     controller_id: String
 ) -> void:
-    var controller_name := str(_country_by_id.get(controller_id, {}).get("name", controller_id))
-    _battle_log_label.text = "استان %s به کنترل %s درآمد." % [
-        province_name,
-        controller_name
-    ]
+    if bool(_game_settings.get_value("battle_notifications", true)):
+        var controller_name := str(_country_by_id.get(controller_id, {}).get("name", controller_id))
+        _battle_log_label.text = "استان %s به کنترل %s درآمد." % [
+            province_name,
+            controller_name
+        ]
     _on_province_selected(province_id)
     _on_provinces_changed(
         _province_manager.provinces,
@@ -996,8 +1008,9 @@ func _on_province_captured(
 
 
 func _on_combat_event(message: String) -> void:
-    _battle_log_label.text = message
     _on_armies_changed(_army_manager.armies, _army_manager.selected_id)
+    if bool(_game_settings.get_value("battle_notifications", true)):
+        _battle_log_label.text = message
 
 
 func _on_country_captured(
@@ -1010,6 +1023,20 @@ func _on_country_captured(
 
 
 func _return_to_main_menu() -> void:
+    if bool(_game_settings.get_value("confirm_return_to_menu", true)):
+        var dialog := ConfirmationDialog.new()
+        dialog.title = "بازگشت به منوی اصلی"
+        dialog.dialog_text = "پیشرفت فعلی ذخیره شود و به منوی اصلی برگردید؟"
+        dialog.confirmed.connect(_save_and_return_to_main_menu)
+        dialog.canceled.connect(dialog.queue_free)
+        dialog.confirmed.connect(dialog.queue_free)
+        add_child(dialog)
+        dialog.popup_centered()
+        return
+    _save_and_return_to_main_menu()
+
+
+func _save_and_return_to_main_menu() -> void:
     if not _save_manager.save_game(_build_save_state()):
         _command_label.text = "ذخیرهٔ پیشرفت انجام نشد؛ بازگشت به منو لغو شد."
         return

@@ -26,6 +26,8 @@ project = (ROOT / "project.godot").read_text(encoding="utf-8")
 preset = (ROOT / "export_presets.cfg").read_text(encoding="utf-8")
 main_script = (ROOT / "scripts" / "main.gd").read_text(encoding="utf-8")
 menu_script = (ROOT / "scripts" / "main_menu.gd").read_text(encoding="utf-8")
+updater_script = (ROOT / "scripts" / "app_updater.gd").read_text(encoding="utf-8")
+settings_script = (ROOT / "scripts" / "game_settings.gd").read_text(encoding="utf-8")
 readme = (ROOT / "README.md").read_text(encoding="utf-8")
 
 project_version = required(r'^config/version="([^"]+)"$', project, "project.godot version")
@@ -33,6 +35,7 @@ export_version = required(r'^version/name="([^"]+)"$', preset, "Android export v
 export_code = required(r'^version/code=(\d+)$', preset, "Android version code")
 ui_version = required(r'^const VERSION_TEXT := "([^"]+)"$', main_script, "in-game version")
 menu_version = required(r'^const VERSION_TEXT := "([^"]+)"$', menu_script, "main menu version")
+menu_code = required(r'^const VERSION_CODE := (\d+)$', menu_script, "Android version code in Settings")
 readme_version = required(r'^## وضعیت نسخهٔ ([0-9.]+)', readme, "README version")
 readme_release_tag = readme_code_value(readme, "Release tag")
 readme_apk = readme_code_value(readme, "Release APK")
@@ -52,6 +55,9 @@ if len(set(versions.values())) != 1:
     details = ", ".join(f"{name}={value}" for name, value in versions.items())
     raise SystemExit(f"Version mismatch: {details}")
 
+if int(export_code) != int(menu_code):
+    raise SystemExit(f"Version code mismatch: export preset={export_code}, Settings={menu_code}")
+
 expected_tag = f"v{project_version}"
 expected_apk = f"grand-conquest-v{project_version}.apk"
 if readme_release_tag != expected_tag:
@@ -59,7 +65,33 @@ if readme_release_tag != expected_tag:
 if readme_apk != expected_apk:
     raise SystemExit(f"README APK filename mismatch: expected {expected_apk}, got {readme_apk}")
 
+required_manifest_permissions = [
+    "permissions/internet=true",
+    "android.permission.REQUEST_INSTALL_PACKAGES",
+]
+for permission in required_manifest_permissions:
+    if permission not in preset:
+        raise SystemExit(f"Missing Android updater permission: {permission}")
+
+required_settings = [
+    '"default_speed"',
+    '"auto_save"',
+    '"auto_save_interval_days"',
+    '"confirm_new_game"',
+    '"confirm_return_to_menu"',
+    '"show_country_labels"',
+    '"show_capital_markers"',
+    '"show_frontlines"',
+    '"show_unit_markers"',
+    '"battle_notifications"',
+]
+for setting in required_settings:
+    if setting not in settings_script:
+        raise SystemExit(f"Missing persisted game setting: {setting}")
+
+if "RELEASE_API_URL" not in updater_script or "grand-conquest-v%s.apk" not in updater_script:
+    raise SystemExit("The in-app updater must check the official GitHub release and matching APK asset")
 if int(export_code) < 1:
     raise SystemExit("Android version code must be a positive integer")
 
-print(f"Grand Conquest version metadata is consistent: {project_version} (versionCode {export_code}).")
+print(f"Grand Conquest version metadata is consistent: {project_version} (versionCode {export_code}); Android updater permissions and ten settings are present.")
