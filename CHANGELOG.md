@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.0 - First major release milestone
+- Set the first 1.0.0 release milestone while retaining the gameplay systems introduced through 0.12.0.
+- Added the new Grand Conquest launcher icon to the Godot project and Android export preset.
+- Changed GitHub publishing from prereleases to regular releases and marked the newest release as latest.
+
+
 ## 0.12.0 - Versioned local save and load
 - Added a versioned JSON save file in application user storage.
 - Persisted scenario clock, army positions/routes/supply, active wars and battles, occupied operational areas, economy stockpiles, AI cadence, diplomatic relations/truces and air/naval missions.
