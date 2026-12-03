@@ -267,6 +267,9 @@ func _open_package_installer() -> void:
         return
 
     var activity = _android_runtime.getActivity()
+    if activity == null:
+        status_changed.emit("فعالیت اصلی اندروید در دسترس نیست.")
+        return
     var sdk_class = _java.wrap("android.os.Build$VERSION")
     var sdk_version := int(sdk_class.SDK_INT)
     if sdk_version >= 26:
