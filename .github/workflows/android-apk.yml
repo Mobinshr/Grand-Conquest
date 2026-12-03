@@ -140,12 +140,6 @@ jobs:
                "-alias", values["ANDROID_KEY_ALIAS"]],
               check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL
           )
-          subprocess.run(
-              ["keytool", "-list", "-keystore", str(path),
-               "-storepass", values["ANDROID_KEYSTORE_PASSWORD"],
-               "-alias", values["ANDROID_KEY_ALIAS"]],
-              check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL
-          )
           with open(os.environ["GITHUB_ENV"], "a", encoding="utf-8") as env_file:
               for key, value in values.items():
                   if "\n" in value or "\r" in value:
@@ -172,6 +166,17 @@ jobs:
           godot --headless --path . --quit-after 10
           godot --headless --path . --script res://tests/combat_smoke_test.gd
 
+      - name: Restore Android Gradle template and dependency cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            android/build
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: grand-conquest-android-godot-4.7-${{ runner.os }}-arm64-v1
+          restore-keys: |
+            grand-conquest-android-godot-4.7-${{ runner.os }}-
+
       - name: Install Gradle template and export optimized Android APK
         shell: bash
         env:
@@ -196,9 +201,17 @@ jobs:
           PY
           # Godot documents --install-android-build-template as part of the
           # export invocation. Bound it to prevent a stalled editor process.
-          timeout --signal=TERM --kill-after=30s 600s \
-            godot --headless --path . --verbose --install-android-build-template \
-              --export-release "Android" "build/$APK_NAME"
+          if [[ ! -f android/build/build.gradle && ! -f android/build/build.gradle.kts ]]; then
+            echo "Android Gradle template cache miss; installing template."
+            timeout --signal=TERM --kill-after=30s 600s \
+              godot --headless --path . --verbose --install-android-build-template \
+                --export-release "Android" "build/$APK_NAME"
+          else
+            echo "Android Gradle template cache hit; exporting with the restored template."
+            timeout --signal=TERM --kill-after=30s 600s \
+              godot --headless --path . --verbose \
+                --export-release "Android" "build/$APK_NAME"
+          fi
           test -s "build/$APK_NAME"
           test -d android/build
 
