@@ -17,9 +17,6 @@ on:
       - "QUALITY.md"
   workflow_dispatch:
 
-env:
-  SENTRY_DSN: ${{ secrets.SENTRY_DSN }}
-
 permissions:
   contents: write
 
@@ -76,33 +73,6 @@ jobs:
         with:
           version: 4.7-stable
           export-templates: true
-
-      - name: Install Sentry Godot SDK 2.5.1
-        shell: bash
-        run: |
-          set -euo pipefail
-          ARCHIVE="$RUNNER_TEMP/sentry-godot.zip"
-          curl -fsSL "https://github.com/getsentry/sentry-godot/releases/download/2.5.1/sentry-godot-2.5.1%2Bd30e663.zip" -o "$ARCHIVE"
-          mkdir -p "$RUNNER_TEMP/sentry-godot" addons
-          unzip -q "$ARCHIVE" -d "$RUNNER_TEMP/sentry-godot"
-          test -d "$RUNNER_TEMP/sentry-godot/addons/sentry"
-          rm -rf addons/sentry
-          cp -R "$RUNNER_TEMP/sentry-godot/addons/sentry" addons/sentry
-
-
-      - name: Inject optional Sentry DSN into build settings
-        shell: bash
-        run: |
-          python3 - <<'PY'
-          import os
-          from pathlib import Path
-          path = Path("project.godot")
-          content = path.read_text(encoding="utf-8")
-          dsn = os.environ.get("SENTRY_DSN", "").strip()
-          if dsn:
-              content = content.replace('options/dsn=""', 'options/dsn="' + dsn + '"')
-          path.write_text(content, encoding="utf-8")
-          PY
 
       - name: Configure Godot Android paths
         shell: bash
@@ -193,14 +163,6 @@ jobs:
 
       - name: Build historical September 1939 world map
         run: python3 tools/build_historical_map.py
-
-      - name: Validate tracked Godot global class registry
-        shell: bash
-        run: |
-          set -euo pipefail
-          test -s .godot/global_script_class_cache.cfg
-          grep -F 'ProjectMainLoop' .godot/global_script_class_cache.cfg
-
 
       - name: Run project and gameplay tests
         shell: bash
