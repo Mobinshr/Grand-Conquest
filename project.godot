@@ -6,7 +6,6 @@ config/name="Grand Conquest"
 config/version="0.6.1"
 config/description="A 2D World War II grand strategy prototype."
 run/main_scene="res://scenes/main.tscn"
-run/main_loop_type="ProjectMainLoop"
 
 [display]
 window/handheld/orientation="landscape"
@@ -20,11 +19,3 @@ renderer/rendering_method="gl_compatibility"
 renderer/rendering_method.mobile="gl_compatibility"
 textures/default_filters/use_nearest_mipmap_filter=false
 environment/defaults/default_clear_color=Color(0.035, 0.055, 0.09, 1)
-
-
-[editor_plugins]
-enabled=PackedStringArray("res://addons/sentry/plugin.cfg")
-
-[sentry]
-options/auto_init=false
-options/dsn=""
