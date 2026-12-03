@@ -324,7 +324,7 @@ func _poll_download() -> void:
                     _last_progress_percent = progress
                     status_changed.emit("در حال دانلود نسخهٔ %s — %s٪" % [
                         _latest_version,
-                        _to_persian_digits(str(progress))
+                        str(progress)
                     ])
         cursor.close()
 
