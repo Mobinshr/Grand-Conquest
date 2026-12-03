@@ -1,0 +1,15 @@
+{
+  "note": "این امتیازها مدل انتزاعی روابط برای گیم‌پلی هستند و ادعای سنجش تاریخی افکار عمومی یا روابط دقیق دولت‌ها نیستند.",
+  "player_country_id": "GER",
+  "default_relation": 0,
+  "truce_days": 30,
+  "relations": [
+    {"a": "GER", "b": "POL", "value": -80},
+    {"a": "GER", "b": "FRA", "value": -35},
+    {"a": "GER", "b": "GBR", "value": -45},
+    {"a": "GER", "b": "SOV", "value": -25},
+    {"a": "FRA", "b": "GBR", "value": 35},
+    {"a": "POL", "b": "FRA", "value": 15},
+    {"a": "POL", "b": "GBR", "value": 10}
+  ]
+}
