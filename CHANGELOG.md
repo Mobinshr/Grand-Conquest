@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.12.0 - Versioned local save and load
+- Added a versioned JSON save file in application user storage.
+- Persisted scenario clock, army positions/routes/supply, active wars and battles, occupied operational areas, economy stockpiles, AI cadence, diplomatic relations/truces and air/naval missions.
+- Added Persian save/load controls and recovery validation for missing, corrupt or incompatible save files.
+- Added round-trip tests that restore saved state into fresh manager instances.
+
 ## 0.11.0 - Bilateral diplomacy and truces
 - Added data-driven bilateral relation scores and a country diplomacy panel.
 - Added relation improvement, war declaration and peace offers connected to the combat engine.
