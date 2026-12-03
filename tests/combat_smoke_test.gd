@@ -9,6 +9,8 @@ const EconomyManager = preload("res://scripts/economy_manager.gd")
 const LogisticsManager = preload("res://scripts/logistics_manager.gd")
 const AirNavalManager = preload("res://scripts/air_naval_manager.gd")
 const DiplomacyManager = preload("res://scripts/diplomacy_manager.gd")
+const GameClock = preload("res://scripts/game_clock.gd")
+const SaveManager = preload("res://scripts/save_manager.gd")
 
 
 func _initialize() -> void:
@@ -622,9 +624,138 @@ func _run_tests() -> void:
         and not diplomacy_manager.improve_relations("GER", "UNKNOWN"),
         "Diplomatic actions must reject self-targets and unknown countries."
     )
-    print("Checkpoint: bilateral relations, war declaration, peace, battle release and truce expiry checks passed")
+    assert(
+        diplomacy_manager.offer_peace("GER", "POL"),
+        "The diplomacy snapshot must include a live truce for persistence tests."
+    )
 
-    print("Gameplay smoke tests passed: historical map, land combat and movement, AI, economy, logistics, air/naval operations and diplomacy including peace and truces.")
+    var save_clock = GameClock.new()
+    assert(
+        save_clock.load_save_state({
+            "day": 12,
+            "month": 10,
+            "year": 1939,
+            "speed": 4
+        }),
+        "A valid scenario clock state must be restorable."
+    )
+    var save_payload: Dictionary = {
+        "clock": save_clock.get_save_state(),
+        "armies": movement_manager.get_save_state(),
+        "combat": diplomacy_combat.get_save_state(),
+        "provinces": province_manager_test.get_save_state(),
+        "economy": economy_test.get_save_state(),
+        "ai": ai_manager.get_save_state(),
+        "air_naval": air_naval_test.get_save_state(),
+        "diplomacy": diplomacy_manager.get_save_state(),
+        "selected_country_id": "GER"
+    }
+    var save_manager = SaveManager.new("user://grand-conquest-save-test.json")
+    assert(save_manager.save_game(save_payload), "The save manager must write a versioned local JSON file.")
+    assert(save_manager.has_save(), "A successful save must be discoverable.")
+    var load_result: Dictionary = save_manager.load_game()
+    assert(bool(load_result.get("ok", false)), "The saved game must load and pass format validation.")
+    var restored_state: Dictionary = load_result.get("state", {})
+    assert(
+        restored_state.get("selected_country_id", "") == "GER"
+        and restored_state.get("clock", {}).get("day", 0) == 12,
+        "The save file must preserve the selected country and scenario date."
+    )
+
+    var restored_clock = GameClock.new()
+    assert(
+        restored_clock.load_save_state(restored_state.get("clock", {}))
+        and restored_clock.day == 12
+        and restored_clock.month == 10
+        and restored_clock.year == 1939
+        and restored_clock.speed == 4,
+        "A fresh clock manager must restore date and game speed."
+    )
+
+    var restored_armies = ArmyManager.new()
+    assert(
+        restored_armies.load_save_state(restored_state.get("armies", {})),
+        "A fresh army manager must restore saved units."
+    )
+    var restored_selected_unit := restored_armies.get_selected_unit()
+    assert(
+        not restored_selected_unit.is_empty()
+        and restored_armies.selected_id == "GER-INF-1"
+        and bool(restored_selected_unit.get("moving", false)),
+        "The save must retain selected unit and its active route movement."
+    )
+
+    var restored_combat = CombatManager.new(historical_countries, restored_armies.armies)
+    assert(
+        restored_combat.load_save_state(restored_state.get("combat", {}))
+        and not restored_combat.is_at_war("GER", "POL"),
+        "A fresh combat manager must restore the saved peace state."
+    )
+    var restored_provinces = ProvinceManager.new(
+        historical_countries,
+        restored_armies.armies,
+        Callable(restored_combat, "is_at_war")
+    )
+    assert(
+        restored_provinces.load_save_state(restored_state.get("provinces", {}))
+        and restored_provinces.get_controller("POL-WEST") == "GER",
+        "A fresh province manager must restore operational-area controllers."
+    )
+
+    var restored_economy = EconomyManager.new(historical_countries)
+    assert(
+        restored_economy.load_save_state(restored_state.get("economy", {})),
+        "A fresh economy manager must restore country stockpiles."
+    )
+    var restored_german_stock: Dictionary = restored_economy.get_country_economy("GER").get("stockpiles", {})
+    var saved_german_stock: Dictionary = economy_test.get_country_economy("GER").get("stockpiles", {})
+    assert(
+        is_equal_approx(
+            float(restored_german_stock.get("supplies", -1.0)),
+            float(saved_german_stock.get("supplies", -2.0))
+        ),
+        "Saved national supplies must match after restoration."
+    )
+
+    var restored_ai = AIManager.new(
+        restored_armies.armies,
+        Callable(restored_combat, "is_at_war"),
+        Callable(restored_provinces, "get_movement_route")
+    )
+    assert(
+        restored_ai.load_save_state(restored_state.get("ai", {})),
+        "A fresh AI manager must restore its decision cadence."
+    )
+
+    var restored_diplomacy = DiplomacyManager.new(
+        historical_countries,
+        Callable(restored_combat, "is_at_war"),
+        Callable(restored_combat, "set_country_war_state")
+    )
+    assert(
+        restored_diplomacy.load_save_state(restored_state.get("diplomacy", {}))
+        and restored_diplomacy.get_truce_days("GER", "POL") == 30,
+        "A fresh diplomacy manager must restore bilateral relations and active truces."
+    )
+
+    var restored_air_naval = AirNavalManager.new(Callable(restored_combat, "is_at_war"))
+    assert(
+        restored_air_naval.load_save_state(restored_state.get("air_naval", {})),
+        "A fresh air/naval manager must restore patrols and fleet state."
+    )
+    var restored_german_air := _find_unit(restored_air_naval.air_wings, "GER-AIR-1")
+    assert(
+        str(restored_german_air.get("mission", "")) == "patrol",
+        "An active air patrol mission must survive save and restore."
+    )
+    assert(
+        save_manager.delete_save() and not save_manager.has_save(),
+        "The persistence test must clean up its temporary save file."
+    )
+    print("Checkpoint: versioned save file, clock, armies, combat, provinces, economy, AI, diplomacy and air/naval state restored successfully")
+
+    print("Gameplay smoke tests passed: historical map, land combat and movement, AI, economy, logistics, air/naval operations, diplomacy and full save/load round trip.")
+    print("Gameplay smoke tests passed: historical map, land combat and movement, AI, economy, logistics, air/naval operations, diplomacy and full save/load round trip.") historical map, land combat and movement, AI, economy, logistics, air/naval operations and diplomacy including peace and truces.")
     quit(0)
 
 
