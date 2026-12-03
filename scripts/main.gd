@@ -600,7 +600,7 @@ func _update_diplomacy_panel() -> void:
         return
 
     var player_country: String = _diplomacy_manager.player_country_id
-    var target_country := _selected_country_id
+    var target_country: String = _selected_country_id
     var is_player_country := player_country == target_country
     var at_war: bool = _diplomacy_manager.is_at_war(player_country, target_country)
     var truce_days: int = _diplomacy_manager.get_truce_days(player_country, target_country)
@@ -624,7 +624,7 @@ func _on_improve_relations_pressed() -> void:
 
 
 func _on_toggle_diplomacy_pressed() -> void:
-    var player_country := _diplomacy_manager.player_country_id
+    var player_country: String = _diplomacy_manager.player_country_id
     var target_country := _selected_country_id
     if _diplomacy_manager.is_at_war(player_country, target_country):
         if _diplomacy_manager.offer_peace(player_country, target_country):
@@ -646,7 +646,6 @@ func _on_diplomacy_changed(country_a: String, country_b: String, summary: String
     )
     if affects_selected_pair:
         _update_diplomacy_panel()
-        _command_label.text = _to_persian_digits(summary)
 
 
 func _on_diplomacy_event(message: String) -> void:
