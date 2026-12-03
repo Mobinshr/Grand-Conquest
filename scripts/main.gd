@@ -5,13 +5,14 @@ const GameClock = preload("res://scripts/game_clock.gd")
 const ArmyManager = preload("res://scripts/army_manager.gd")
 const CombatManager = preload("res://scripts/combat_manager.gd")
 const ProvinceManager = preload("res://scripts/province_manager.gd")
+const AIManager = preload("res://scripts/ai_manager.gd")
 
 const MONTH_NAMES: Array[String] = [
     "", "ژانویه", "فوریه", "مارس", "آوریل", "مه", "ژوئن",
     "ژوئیه", "اوت", "سپتامبر", "اکتبر", "نوامبر", "دسامبر"
 ]
 
-const VERSION_TEXT := "۰.۶.۲"
+const VERSION_TEXT := "۰.۷.۰"
 
 var _countries: Array = []
 var _country_by_id: Dictionary = {}
@@ -20,6 +21,7 @@ var _clock
 var _army_manager
 var _combat_manager
 var _province_manager
+var _ai_manager
 var _world_map
 
 var _date_label: Label
@@ -45,6 +47,7 @@ func _ready() -> void:
     _clock = GameClock.new()
     _army_manager = ArmyManager.new()
     _combat_manager = CombatManager.new(_countries, _army_manager.armies)
+    _ai_manager = AIManager.new(_army_manager.armies, Callable(_combat_manager, "is_at_war"))
     _province_manager = ProvinceManager.new(
         _countries,
         _army_manager.armies,
@@ -55,6 +58,7 @@ func _ready() -> void:
     _province_manager.province_captured.connect(_on_province_captured)
     _clock.date_changed.connect(_on_date_changed)
     _clock.date_changed.connect(_combat_manager.advance_day)
+    _clock.date_changed.connect(_ai_manager.advance_day)
     _army_manager.armies_changed.connect(_on_armies_changed)
     _combat_manager.combat_event.connect(_on_combat_event)
     _combat_manager.country_captured.connect(_on_country_captured)

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.7.0 - Initial country command AI
+- Added a data-driven country AI configuration with Germany as the player country and Poland as the initial AI-controlled country.
+- Added deterministic, periodic target selection and direct movement orders toward the nearest eligible enemy unit at war.
+- Kept the AI from issuing orders to destroyed, engaged, already-moving or player-controlled units.
+- Added automated gameplay coverage for AI cadence, player-control isolation and enemy target selection.
+
 ## 0.6.2 - Operational-area control refinement
 - Updated operational-area control when armies enter a new area.
 - Preserved the scenario's initial territorial control before any movement orders.
