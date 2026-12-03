@@ -104,6 +104,99 @@ func set_country_war_state(country_a: String, country_b: String, active: bool) -
 
 
 
+func get_save_state() -> Dictionary:
+	var saved_wars: Array = []
+	for key in _war_pairs.keys():
+		if not bool(_war_pairs[key]):
+			continue
+		var ids: PackedStringArray = str(key).split("|")
+		if ids.size() == 2:
+			saved_wars.append([ids[0], ids[1]])
+
+	var saved_battles: Array = []
+	for battle in _battles.values():
+		if battle is Dictionary:
+			saved_battles.append(battle.duplicate(true))
+
+	return {
+		"wars": saved_wars,
+		"controllers": _controllers.duplicate(true),
+		"battles": saved_battles,
+		"day_counter": _day_counter
+	}
+
+
+func load_save_state(state: Dictionary) -> bool:
+	var saved_wars = state.get("wars", [])
+	if not saved_wars is Array:
+		return false
+
+	_war_pairs.clear()
+	for pair in saved_wars:
+		if pair is Array and pair.size() >= 2:
+			var country_a := str(pair[0])
+			var country_b := str(pair[1])
+			if (
+				country_a != country_b
+				and _countries_by_id.has(country_a)
+				and _countries_by_id.has(country_b)
+			):
+				_set_war(country_a, country_b, true)
+
+	_controllers.clear()
+	for country_id in _countries_by_id.keys():
+		_controllers[str(country_id)] = str(country_id)
+
+	var saved_controllers = state.get("controllers", {})
+	if saved_controllers is Dictionary:
+		for country_id in saved_controllers.keys():
+			var controller_id := str(saved_controllers[country_id])
+			if _countries_by_id.has(country_id) and _countries_by_id.has(controller_id):
+				_controllers[str(country_id)] = controller_id
+
+	_battles.clear()
+	for unit in _armies:
+		if unit is Dictionary:
+			unit["in_battle"] = false
+
+	var saved_battles = state.get("battles", [])
+	if saved_battles is Array:
+		for saved_battle in saved_battles:
+			if not saved_battle is Dictionary:
+				continue
+			var attacker_id := str(saved_battle.get("attacker_id", ""))
+			var defender_id := str(saved_battle.get("defender_id", ""))
+			var attacker := _find_unit(attacker_id)
+			var defender := _find_unit(defender_id)
+			if attacker.is_empty() or defender.is_empty():
+				continue
+			if bool(attacker.get("destroyed", false)) or bool(defender.get("destroyed", false)):
+				continue
+			var attacker_country := str(attacker.get("country_id", ""))
+			var defender_country := str(defender.get("country_id", ""))
+			if not is_at_war(attacker_country, defender_country):
+				continue
+
+			var ids: Array[String] = [attacker_id, defender_id]
+			ids.sort()
+			var battle_key := "%s|%s" % [ids[0], ids[1]]
+			if _battles.has(battle_key):
+				continue
+
+			var battle: Dictionary = saved_battle.duplicate(true)
+			battle["attacker_id"] = attacker_id
+			battle["defender_id"] = defender_id
+			battle["rounds"] = maxi(0, int(battle.get("rounds", 0)))
+			battle["attacker_losses"] = maxi(0, int(battle.get("attacker_losses", 0)))
+			battle["defender_losses"] = maxi(0, int(battle.get("defender_losses", 0)))
+			_battles[battle_key] = battle
+			attacker["in_battle"] = true
+			defender["in_battle"] = true
+
+	_day_counter = maxi(0, int(state.get("day_counter", 0)))
+	return true
+
+
 func get_country_controllers() -> Dictionary:
 	return _controllers.duplicate(true)
 
