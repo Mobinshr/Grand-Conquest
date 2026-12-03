@@ -97,9 +97,7 @@ if "RELEASE_API_URL" not in updater_script or "grand-conquest-v%s.apk" not in up
 if int(export_code) < 1:
     raise SystemExit("Android version code must be a positive integer")
 
-stretch_aspect = required(r'^window/stretch/aspect="([^"]+)"
-print(f"Grand Conquest version metadata is consistent: {project_version} (versionCode {export_code}); Android updater permissions and ten settings are present.")
-, project, "Android viewport aspect")
+stretch_aspect = required(r'^window/stretch/aspect="([^"]+)"$', project, "Android viewport aspect")
 if stretch_aspect != "expand":
     raise SystemExit("The Android viewport must expand to fill ultrawide landscape screens")
 if "WORLD_CHECK_INTERVAL" not in main_script:
@@ -109,4 +107,4 @@ if "_prepared_country_shapes" not in map_script or "_polygon_is_visible" not in 
 if "VISUAL_UPDATE_INTERVAL" not in army_script or "VISUAL_UPDATE_INTERVAL" not in air_naval_script:
     raise SystemExit("Moving unit map updates must be throttled for mobile performance")
 
-print(f"Grand Conquest version metadata is consistent: {project_version} (versionCode {export_code}); Android updater permissions and ten settings are present.")
+print(f"Grand Conquest version metadata is consistent: {project_version} (versionCode {export_code}); fullscreen layout, optimized map rendering, mobile update throttling and ten settings are present.")
