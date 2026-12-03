@@ -912,9 +912,6 @@ func _update_army_panel() -> void:
         "در حال حرکت" if bool(unit.get("moving", false)) else "منتظر فرمان"
     )
     var supply_percent := roundi(clampf(float(unit.get("supply_level", 1.0)), 0.0, 1.0) * 100.0)
-    var supply_state := "خارج شبکه" if not bool(unit.get("supply_covered", false)) else (
-        "متصل" if bool(unit.get("supply_connected", false)) else "قطع"
-    )
 
     _army_details_label.text = "%s  •  %s نفر" % [
         country_name,
