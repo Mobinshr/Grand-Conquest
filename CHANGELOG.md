@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.0.7 - Reliable in-app Android updates
+- Added download progress feedback and clearer action states in Settings.
+- Opened the Android package installer automatically after a successful download.
+- Resumed installation automatically after the user grants Android permission to install unknown apps.
+- Added Java/Android runtime error checks and a browser fallback to the official APK URL.
+- Added a regression test for detecting the official latest release and APK asset.
+
 ## 1.0.6 - Fullscreen display, mobile performance and readability
 - Expanded the landscape viewport to fill the available screen width and remove pillarbox bars.
 - Preprocessed historical map polygons once and culled off-screen geometry before drawing.
