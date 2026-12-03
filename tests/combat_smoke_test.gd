@@ -5,6 +5,8 @@ const CombatManager = preload("res://scripts/combat_manager.gd")
 const MainScript = preload("res://scripts/main.gd")
 const ProvinceManager = preload("res://scripts/province_manager.gd")
 const AIManager = preload("res://scripts/ai_manager.gd")
+const EconomyManager = preload("res://scripts/economy_manager.gd")
+const LogisticsManager = preload("res://scripts/logistics_manager.gd")
 
 
 func _initialize() -> void:
@@ -234,7 +236,160 @@ func _run_tests() -> void:
         "Army movement must consume route waypoints over time instead of teleporting to the destination."
     )
 
-    print("Gameplay smoke tests passed: CShapes 1939 map, combat, casualties, operational-area capture, reciprocal frontlines, connected routing, AI routing and waypoint movement.")
+    print("Checkpoint: movement waypoint tests passed")
+
+    var economy_test = EconomyManager.new(historical_countries)
+    var economy_before: Dictionary = economy_test.get_country_economy("GER")
+    var stock_before: Dictionary = economy_before.get("stockpiles", {})
+    assert(
+        int(stock_before.get("supplies", 0)) == 1200
+        and int(stock_before.get("fuel", 0)) == 900,
+        "Germany must load its configured initial supply and fuel stockpiles."
+    )
+    economy_test.advance_day(2, 9, 1939)
+    var economy_after: Dictionary = economy_test.get_country_economy("GER")
+    var produced_stock: Dictionary = economy_after.get("stockpiles", {})
+    assert(
+        int(produced_stock.get("supplies", 0)) == 1230,
+        "Daily supply production must increase stockpiles without exceeding storage."
+    )
+    assert(
+        int(produced_stock.get("manpower", 0)) == 52016,
+        "Daily manpower production must increase the national reserve."
+    )
+    assert(
+        is_equal_approx(economy_test.consume_resources("GER", 10.0, 5.0), 1.0),
+        "A country with sufficient reserves must fulfil its complete resource demand."
+    )
+    var shortage_fulfilment := economy_test.consume_resources("GER", 20000.0, 20000.0)
+    assert(
+        shortage_fulfilment > 0.0 and shortage_fulfilment < 1.0,
+        "Insufficient resources must return a partial fulfilment ratio."
+    )
+    var after_shortage: Dictionary = economy_test.get_country_economy("GER").get("stockpiles", {})
+    assert(
+        float(after_shortage.get("supplies", -1.0)) >= 0.0
+        and float(after_shortage.get("fuel", -1.0)) >= 0.0,
+        "Resource consumption must never create negative stockpiles."
+    )
+
+    assert(
+        province_manager.is_supply_connected("GER", "GER-SOUTH"),
+        "German southern area must be connected to Berlin through German-controlled areas."
+    )
+    assert(
+        province_manager.is_supply_connected("POL", "POL-SOUTH"),
+        "Polish southern area must be connected to Warsaw through Polish-controlled areas."
+    )
+    assert(
+        not province_manager.is_supply_connected("GER", "POL-WEST"),
+        "Germany must not draw supply through an enemy-controlled Polish area."
+    )
+
+    var logistics_armies: Array = [
+        {
+            "id": "GER-SUPPLIED",
+            "country_id": "GER",
+            "strength": 10000,
+            "initial_strength": 10000,
+            "position": Vector2(532.0, 172.0),
+            "supplies_per_day": 2.0,
+            "fuel_per_day": 1.0,
+            "supply_level": 1.0
+        },
+        {
+            "id": "GER-ISOLATED",
+            "country_id": "GER",
+            "strength": 10000,
+            "initial_strength": 10000,
+            "position": Vector2(545.0, 165.0),
+            "supplies_per_day": 2.0,
+            "fuel_per_day": 1.0,
+            "supply_level": 1.0
+        }
+    ]
+    var logistics_economy = EconomyManager.new(historical_countries)
+    var logistics_provinces = ProvinceManager.new(
+        historical_countries,
+        logistics_armies,
+        Callable(province_combat, "is_at_war")
+    )
+    var logistics = LogisticsManager.new(
+        logistics_armies,
+        logistics_economy,
+        logistics_provinces
+    )
+    logistics.advance_day(2, 9, 1939)
+    assert(
+        bool(logistics_armies[0].get("supply_connected", false))
+        and is_equal_approx(float(logistics_armies[0].get("supply_level", 0.0)), 1.0),
+        "An army connected to its capital must receive full daily supply when reserves are sufficient."
+    )
+    assert(
+        not bool(logistics_armies[1].get("supply_connected", true))
+        and is_equal_approx(float(logistics_armies[1].get("supply_level", 1.0)), 0.92),
+        "An isolated army must lose supply gradually instead of drawing through enemy territory."
+    )
+    var logistics_stock: Dictionary = logistics_economy.get_country_economy("GER").get("stockpiles", {})
+    assert(
+        is_equal_approx(float(logistics_stock.get("supplies", 0.0)), 1198.0)
+        and is_equal_approx(float(logistics_stock.get("fuel", 0.0)), 899.0),
+        "Only connected armies must consume national supply and fuel reserves."
+    )
+
+    var supplied_battle_armies: Array = [
+        {
+            "id": "GER-FULL",
+            "country_id": "GER",
+            "type": "armor",
+            "strength": 10000,
+            "position": Vector2(522.0, 166.0),
+            "supply_level": 1.0,
+            "moving": false
+        },
+        {
+            "id": "POL-FULL",
+            "country_id": "POL",
+            "type": "infantry",
+            "strength": 10000,
+            "position": Vector2(530.0, 166.0),
+            "supply_level": 1.0,
+            "moving": false
+        }
+    ]
+    var undersupplied_battle_armies: Array = [
+        {
+            "id": "GER-LOW",
+            "country_id": "GER",
+            "type": "armor",
+            "strength": 10000,
+            "position": Vector2(522.0, 166.0),
+            "supply_level": 0.0,
+            "moving": false
+        },
+        {
+            "id": "POL-LOW",
+            "country_id": "POL",
+            "type": "infantry",
+            "strength": 10000,
+            "position": Vector2(530.0, 166.0),
+            "supply_level": 1.0,
+            "moving": false
+        }
+    ]
+    var full_supply_combat = CombatManager.new(historical_countries, supplied_battle_armies)
+    var low_supply_combat = CombatManager.new(historical_countries, undersupplied_battle_armies)
+    full_supply_combat.check_for_battles()
+    low_supply_combat.check_for_battles()
+    full_supply_combat.advance_day(2, 9, 1939)
+    low_supply_combat.advance_day(2, 9, 1939)
+    assert(
+        int(supplied_battle_armies[1].get("strength", 0))
+        < int(undersupplied_battle_armies[1].get("strength", 0)),
+        "An adequately supplied attacker must inflict more damage than an isolated attacker."
+    )
+
+    print("Gameplay smoke tests passed: historical map, combat, capture, connected movement, AI, economy production, stockpile limits, capital supply, isolation, daily consumption and supply-scaled combat.")
     quit(0)
 
 
