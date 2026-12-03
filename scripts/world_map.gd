@@ -473,7 +473,11 @@ func _draw_special_force_list(forces: Array, force_type: String) -> void:
         if bool(force.get("moving", false)):
             var target: Vector2 = force.get("target", position)
             draw_line(point, _map_to_screen(target), marker_color.lightened(0.25), 2.0, true)
-            draw_circle(_map_to_screen(target), 7.0, Color(marker_color, 0.18))
+            draw_circle(
+                _map_to_screen(target),
+                7.0,
+                Color(marker_color.r, marker_color.g, marker_color.b, 0.18)
+            )
 
         if force_type == selected_force_type and force_id == selected_force_id:
             draw_circle(point, 19.0, Color(0.96, 0.83, 0.55, 0.24))
