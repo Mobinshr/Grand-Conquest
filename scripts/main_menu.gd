@@ -4,8 +4,8 @@ const SaveManager = preload("res://scripts/save_manager.gd")
 const GameSettings = preload("res://scripts/game_settings.gd")
 const AppUpdater = preload("res://scripts/app_updater.gd")
 const GAME_SCENE: PackedScene = preload("res://scenes/game.tscn")
-const VERSION_TEXT := "۱.۰.۵"
-const VERSION_CODE := 20
+const VERSION_TEXT := "۱.۰.۶"
+const VERSION_CODE := 21
 
 const SPEED_OPTIONS: Array[Dictionary] = [
     {"label": "توقف پس از ورود", "speed": 0},
@@ -283,8 +283,8 @@ func _add_setting_picker(title: String, key: String, options: Array[Dictionary])
     row.add_child(label)
 
     var picker := OptionButton.new()
-    picker.custom_minimum_size = Vector2(188, 36)
-    picker.add_theme_font_size_override("font_size", 9)
+    picker.custom_minimum_size = Vector2(188, 40)
+    picker.add_theme_font_size_override("font_size", 11)
     for option in options:
         picker.add_item(str(option["label"]), int(option["value"]))
     var saved_value := int(_settings.get_value(key, int(options[0]["value"])))
@@ -328,7 +328,7 @@ func _add_update_panel() -> void:
 
     _check_update_button = Button.new()
     _check_update_button.text = "بررسی نسخهٔ جدید"
-    _check_update_button.custom_minimum_size = Vector2(0, 40)
+    _check_update_button.custom_minimum_size = Vector2(0, 44)
     _check_update_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
     _style_action_button(_check_update_button, false)
     _check_update_button.pressed.connect(_check_for_updates)
@@ -336,7 +336,7 @@ func _add_update_panel() -> void:
 
     _install_update_button = Button.new()
     _install_update_button.text = "دریافت و نصب"
-    _install_update_button.custom_minimum_size = Vector2(0, 40)
+    _install_update_button.custom_minimum_size = Vector2(0, 44)
     _install_update_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
     _style_action_button(_install_update_button, true)
     _install_update_button.disabled = not _updater.has_available_update()
@@ -525,10 +525,10 @@ func _add_section_title(title: String, subtitle: String) -> void:
 func _add_menu_button(value: String, action: Callable, primary: bool = false) -> Button:
     var button := Button.new()
     button.text = value
-    button.custom_minimum_size = Vector2(0, 50)
+    button.custom_minimum_size = Vector2(0, 54)
     button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
     button.focus_mode = Control.FOCUS_NONE
-    button.add_theme_font_size_override("font_size", 12)
+    button.add_theme_font_size_override("font_size", 14)
     button.add_theme_color_override("font_color", Color("#f0f4f7"))
     button.add_theme_color_override("font_hover_color", Color("#ffffff"))
     button.add_theme_color_override("font_pressed_color", Color("#ffe4ab"))
@@ -547,7 +547,7 @@ func _add_menu_button(value: String, action: Callable, primary: bool = false) ->
 func _make_label(value: String, font_size: int, color: Color) -> Label:
     var label := Label.new()
     label.text = value
-    label.add_theme_font_size_override("font_size", font_size)
+    label.add_theme_font_size_override("font_size", font_size + 2)
     label.add_theme_color_override("font_color", color)
     label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
     label.clip_text = true
@@ -589,7 +589,7 @@ func _button_style(background: Color, border: Color) -> StyleBoxFlat:
 
 func _style_action_button(button: Button, primary: bool) -> void:
     button.focus_mode = Control.FOCUS_NONE
-    button.add_theme_font_size_override("font_size", 10)
+    button.add_theme_font_size_override("font_size", 12)
     button.add_theme_color_override("font_color", Color("#f0f4f7"))
     button.add_theme_color_override("font_hover_color", Color("#ffffff"))
     button.add_theme_color_override("font_pressed_color", Color("#ffe4ab"))
@@ -603,7 +603,7 @@ func _style_action_button(button: Button, primary: bool) -> void:
 
 
 func _style_checkbox(check_box: CheckBox) -> void:
-    check_box.add_theme_font_size_override("font_size", 10)
+    check_box.add_theme_font_size_override("font_size", 12)
     check_box.add_theme_color_override("font_color", Color("#dce5eb"))
     check_box.add_theme_color_override("font_hover_color", Color("#ffffff"))
 
