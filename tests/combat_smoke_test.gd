@@ -97,7 +97,19 @@ func _run_tests() -> void:
         Callable(province_combat, "is_at_war")
     )
     province_manager_test.check_captures()
-    assert(province_manager_test.get_controller("POL-WEST") == "GER", "An undefended border operational area should be captured when entered.")
+    assert(
+        province_manager_test.get_controller("POL-WEST") == "POL",
+        "A unit already inside a foreign area at scenario start must not capture it automatically."
+    )
+
+    german_armor["position"] = Vector2(522.0, 166.0)
+    province_manager_test.check_captures()
+    german_armor["position"] = Vector2(545.0, 165.0)
+    province_manager_test.check_captures()
+    assert(
+        province_manager_test.get_controller("POL-WEST") == "GER",
+        "An undefended border operational area should be captured after a unit enters it."
+    )
 
     polish_defender["destroyed"] = true
     polish_defender["strength"] = 0
