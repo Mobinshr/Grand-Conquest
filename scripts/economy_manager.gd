@@ -185,26 +185,26 @@ func get_country_summary(country_id: String) -> String:
 
 
 func get_save_state() -> Dictionary:
-	return {
-		"countries": _economies_by_country.duplicate(true)
-	}
+    return {
+        "countries": _economies_by_country.duplicate(true)
+    }
 
 
 func load_save_state(state: Dictionary) -> bool:
-	var saved_countries = state.get("countries", {})
-	if not saved_countries is Dictionary:
-		return false
+    var saved_countries = state.get("countries", {})
+    if not saved_countries is Dictionary:
+        return false
 
-	for country_id in _economies_by_country.keys():
-		var saved_profile = saved_countries.get(country_id, null)
-		if not saved_profile is Dictionary:
-			continue
-		var restored: Dictionary = _normalize_profile(
-			_merge_profile(_economies_by_country[country_id], saved_profile)
-		)
-		_economies_by_country[country_id] = restored
-		economy_changed.emit(
-			str(country_id),
-			restored.get("stockpiles", {}).duplicate(true)
-		)
-	return true
+    for country_id in _economies_by_country.keys():
+        var saved_profile = saved_countries.get(country_id, null)
+        if not saved_profile is Dictionary:
+            continue
+        var restored: Dictionary = _normalize_profile(
+            _merge_profile(_economies_by_country[country_id], saved_profile)
+        )
+        _economies_by_country[country_id] = restored
+        economy_changed.emit(
+            str(country_id),
+            restored.get("stockpiles", {}).duplicate(true)
+        )
+    return true
