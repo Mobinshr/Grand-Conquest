@@ -592,6 +592,10 @@ func _run_tests() -> void:
         "The truce must expire after the configured number of game days."
     )
     assert(
+        diplomacy_manager.get_status_summary("GER", "POL").begins_with("صلح"),
+        "The diplomatic status must return to peace when the truce timer expires."
+    )
+    assert(
         diplomacy_manager.declare_war("GER", "POL")
         and diplomacy_combat.is_at_war("GER", "POL"),
         "A new war must be able to begin after the truce expires."
