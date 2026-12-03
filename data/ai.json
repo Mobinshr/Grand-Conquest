@@ -1,0 +1,7 @@
+{
+  "player_country_id": "GER",
+  "controlled_country_ids": ["POL"],
+  "think_interval_days": 2,
+  "engagement_range": 18.0,
+  "note": "The initial build gives a basic deterministic command AI to Poland. Germany remains player-controlled; countries without an active enemy are idle."
+}
