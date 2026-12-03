@@ -2,8 +2,10 @@ extends Control
 
 const SaveManager = preload("res://scripts/save_manager.gd")
 const GameSettings = preload("res://scripts/game_settings.gd")
+const AppUpdater = preload("res://scripts/app_updater.gd")
 const GAME_SCENE: PackedScene = preload("res://scenes/game.tscn")
-const VERSION_TEXT := "۱.۰.۴"
+const VERSION_TEXT := "۱.۰.۵"
+const VERSION_CODE := 20
 
 const SPEED_OPTIONS: Array[Dictionary] = [
     {"label": "توقف پس از ورود", "speed": 0},
@@ -15,17 +17,26 @@ const SPEED_OPTIONS: Array[Dictionary] = [
 
 var _save_manager
 var _settings
+var _updater
 var _content: VBoxContainer
 var _footer_label: Label
-var _speed_picker: OptionButton
-var _auto_save_toggle: CheckBox
-var _confirm_new_game_toggle: CheckBox
+var _setting_pickers: Dictionary = {}
+var _setting_checkboxes: Dictionary = {}
+var _update_status_label: Label
+var _check_update_button: Button
+var _install_update_button: Button
+var _update_status_message := "برای بررسی نسخهٔ جدید به اینترنت متصل شوید."
+var _update_check_requested := false
 
 
 func _ready() -> void:
     set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
     _save_manager = SaveManager.new()
     _settings = GameSettings.new()
+    _updater = AppUpdater.new()
+    add_child(_updater)
+    _updater.status_changed.connect(_on_update_status_changed)
+    _updater.update_available.connect(_on_update_available)
     _build_interface()
     _show_home()
 
@@ -149,9 +160,17 @@ func _build_interface() -> void:
     menu_margin.add_theme_constant_override("margin_bottom", 20)
     menu_panel.add_child(menu_margin)
 
+    var content_scroll := ScrollContainer.new()
+    content_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+    content_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+    content_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+    content_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
+    menu_margin.add_child(content_scroll)
+
     _content = VBoxContainer.new()
+    _content.size_flags_horizontal = Control.SIZE_EXPAND_FILL
     _content.add_theme_constant_override("separation", 10)
-    menu_margin.add_child(_content)
+    content_scroll.add_child(_content)
 
     var footer := HBoxContainer.new()
     footer.add_theme_constant_override("separation", 10)
@@ -188,54 +207,189 @@ func _show_home(status_message: String = "") -> void:
 
 func _show_settings() -> void:
     _clear_content()
-    _add_section_title("تنظیمات", "گزینه‌ها روی اجرای بازی اثر می‌گذارند.")
+    _setting_pickers.clear()
+    _setting_checkboxes.clear()
+    _update_status_label = null
+    _check_update_button = null
+    _install_update_button = null
+    _add_section_title("تنظیمات", "۱۰ گزینهٔ قابل ذخیره و اعمال در بازی")
 
-    var speed_row := HBoxContainer.new()
-    speed_row.add_theme_constant_override("separation", 8)
-    _content.add_child(speed_row)
-
-    var speed_label := _make_label("سرعت پیش‌فرض بازی", 11, Color("#e0e8ee"))
-    speed_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-    speed_row.add_child(speed_label)
-
-    _speed_picker = OptionButton.new()
-    _speed_picker.custom_minimum_size = Vector2(190, 38)
-    _speed_picker.add_theme_font_size_override("font_size", 10)
-    for option in SPEED_OPTIONS:
-        _speed_picker.add_item(str(option["label"]), int(option["speed"]))
-    var saved_speed := int(_settings.get_value("default_speed", 0))
-    for index in range(_speed_picker.get_item_count()):
-        if _speed_picker.get_item_id(index) == saved_speed:
-            _speed_picker.select(index)
-            break
-    speed_row.add_child(_speed_picker)
-
-    _auto_save_toggle = CheckBox.new()
-    _auto_save_toggle.text = "ذخیرهٔ خودکار در پایان هر روز بازی"
-    _auto_save_toggle.button_pressed = bool(_settings.get_value("auto_save", true))
-    _style_checkbox(_auto_save_toggle)
-    _content.add_child(_auto_save_toggle)
-
-    var auto_save_note := _make_label(
-        "در صورت فعال بودن، آخرین وضعیت بازی روزانه در همان یک خانهٔ ذخیره ثبت می‌شود.",
-        9,
-        Color("#91a7b8")
+    _add_settings_group_title("زمان و ذخیره‌سازی")
+    _add_setting_picker(
+        "سرعت پیش‌فرض بازی",
+        "default_speed",
+        [
+            {"label": "توقف", "value": 0},
+            {"label": "۱× — عادی", "value": 1},
+            {"label": "۲× — سریع", "value": 2},
+            {"label": "۴× — خیلی سریع", "value": 4},
+            {"label": "۸× — حداکثر", "value": 8}
+        ]
     )
-    auto_save_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-    _content.add_child(auto_save_note)
+    _add_setting_checkbox("ذخیرهٔ خودکار بازی", "auto_save")
+    _add_setting_picker(
+        "فاصلهٔ ذخیرهٔ خودکار",
+        "auto_save_interval_days",
+        [
+            {"label": "هر روز بازی", "value": 1},
+            {"label": "هر ۳ روز بازی", "value": 3},
+            {"label": "هر ۷ روز بازی", "value": 7}
+        ]
+    )
+    _add_setting_checkbox("پیش از شروع بازی جدید تأیید بگیر", "confirm_new_game")
+    _add_setting_checkbox("پیش از بازگشت به منوی اصلی تأیید بگیر", "confirm_return_to_menu")
 
-    _confirm_new_game_toggle = CheckBox.new()
-    _confirm_new_game_toggle.text = "پیش از شروع بازی جدید تأیید بگیر"
-    _confirm_new_game_toggle.button_pressed = bool(_settings.get_value("confirm_new_game", true))
-    _style_checkbox(_confirm_new_game_toggle)
-    _content.add_child(_confirm_new_game_toggle)
+    _add_settings_group_title("نمایش نقشه")
+    _add_setting_checkbox("نمایش نام کشورها روی نقشه", "show_country_labels")
+    _add_setting_checkbox("نمایش نشان پایتخت‌ها", "show_capital_markers")
+    _add_setting_checkbox("نمایش خطوط جبهه", "show_frontlines")
+    _add_setting_checkbox("نمایش نشان یگان‌های زمینی، هوایی و دریایی", "show_unit_markers")
 
-    var spacer := Control.new()
-    spacer.size_flags_vertical = Control.SIZE_EXPAND_FILL
-    _content.add_child(spacer)
+    _add_settings_group_title("رویدادها")
+    _add_setting_checkbox("نمایش گزارش نبردها و رویدادها", "battle_notifications")
+
+    _add_update_panel()
 
     _add_menu_button("ذخیرهٔ تنظیمات", Callable(self, "_save_settings"), true)
     _add_menu_button("بازگشت", Callable(self, "_show_home"))
+
+    if not _update_check_requested:
+        _check_for_updates()
+
+
+func _add_settings_group_title(value: String) -> void:
+    var label := _make_label(value, 11, Color("#d6b77d"))
+    label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+    _content.add_child(label)
+
+
+func _add_setting_checkbox(title: String, key: String) -> void:
+    var check_box := CheckBox.new()
+    check_box.text = title
+    check_box.button_pressed = bool(_settings.get_value(key, true))
+    check_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+    _style_checkbox(check_box)
+    _content.add_child(check_box)
+    _setting_checkboxes[key] = check_box
+
+
+func _add_setting_picker(title: String, key: String, options: Array[Dictionary]) -> void:
+    var row := HBoxContainer.new()
+    row.add_theme_constant_override("separation", 8)
+    _content.add_child(row)
+
+    var label := _make_label(title, 10, Color("#e0e8ee"))
+    label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+    row.add_child(label)
+
+    var picker := OptionButton.new()
+    picker.custom_minimum_size = Vector2(188, 36)
+    picker.add_theme_font_size_override("font_size", 9)
+    for option in options:
+        picker.add_item(str(option["label"]), int(option["value"]))
+    var saved_value := int(_settings.get_value(key, int(options[0]["value"])))
+    for index in range(picker.get_item_count()):
+        if picker.get_item_id(index) == saved_value:
+            picker.select(index)
+            break
+    row.add_child(picker)
+    _setting_pickers[key] = picker
+
+
+func _add_update_panel() -> void:
+    var panel := _make_panel(Color("#0c1d2d"), Color("#b08e57"))
+    _content.add_child(panel)
+
+    var box := VBoxContainer.new()
+    box.add_theme_constant_override("separation", 6)
+    panel.add_child(box)
+
+    var title := _make_label("به‌روزرسانی داخلی", 13, Color("#f0d7a4"))
+    title.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+    box.add_child(title)
+
+    var version_label := _make_label(
+        "نسخهٔ فعلی: %s  •  کد نسخه: %s" % [VERSION_TEXT, _to_persian_digits(str(VERSION_CODE))],
+        10,
+        Color("#d7e1e8")
+    )
+    version_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+    box.add_child(version_label)
+
+    _update_status_label = _make_label(_update_status_message, 9, Color("#9eb3c3"))
+    _update_status_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+    _update_status_label.custom_minimum_size = Vector2(0, 34)
+    _update_status_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+    box.add_child(_update_status_label)
+
+    var buttons := HBoxContainer.new()
+    buttons.add_theme_constant_override("separation", 7)
+    box.add_child(buttons)
+
+    _check_update_button = Button.new()
+    _check_update_button.text = "بررسی نسخهٔ جدید"
+    _check_update_button.custom_minimum_size = Vector2(0, 40)
+    _check_update_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+    _style_action_button(_check_update_button, false)
+    _check_update_button.pressed.connect(_check_for_updates)
+    buttons.add_child(_check_update_button)
+
+    _install_update_button = Button.new()
+    _install_update_button.text = "دریافت و نصب"
+    _install_update_button.custom_minimum_size = Vector2(0, 40)
+    _install_update_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+    _style_action_button(_install_update_button, true)
+    _install_update_button.disabled = not _updater.has_available_update()
+    _install_update_button.pressed.connect(_download_or_install_update)
+    buttons.add_child(_install_update_button)
+
+
+func _check_for_updates() -> void:
+    _update_check_requested = true
+    if is_instance_valid(_check_update_button):
+        _check_update_button.disabled = true
+    _updater.check_for_updates(_to_ascii_digits(VERSION_TEXT))
+
+
+func _download_or_install_update() -> void:
+    _updater.download_or_install_update()
+
+
+func _on_update_status_changed(message: String) -> void:
+    _update_status_message = message
+    if is_instance_valid(_update_status_label):
+        _update_status_label.text = message
+    if is_instance_valid(_check_update_button):
+        _check_update_button.disabled = false
+    if is_instance_valid(_install_update_button):
+        _install_update_button.disabled = not _updater.has_available_update()
+
+
+func _on_update_available(_version: String) -> void:
+    if is_instance_valid(_install_update_button):
+        _install_update_button.disabled = false
+
+
+func _to_ascii_digits(value: String) -> String:
+    var result := value
+    var persian := ["۰", "۱", "۲", "۳", "۴", "۵", "۶", "۷", "۸", "۹"]
+    for index in range(persian.size()):
+        result = result.replace(persian[index], str(index))
+    return result
+
+
+func _save_settings() -> void:
+    for key in _setting_pickers.keys():
+        var picker: OptionButton = _setting_pickers[key]
+        _settings.set_value(str(key), picker.get_selected_id())
+    for key in _setting_checkboxes.keys():
+        var check_box: CheckBox = _setting_checkboxes[key]
+        _settings.set_value(str(key), check_box.button_pressed)
+
+    if not _settings.save():
+        _footer_label.text = "ذخیرهٔ تنظیمات انجام نشد."
+        return
+    _show_home("۱۰ تنظیم بازی با موفقیت ذخیره شد.")
 
 
 func _show_about() -> void:
@@ -430,6 +584,22 @@ func _button_style(background: Color, border: Color) -> StyleBoxFlat:
     style.content_margin_top = 5
     style.content_margin_bottom = 5
     return style
+
+
+
+func _style_action_button(button: Button, primary: bool) -> void:
+    button.focus_mode = Control.FOCUS_NONE
+    button.add_theme_font_size_override("font_size", 10)
+    button.add_theme_color_override("font_color", Color("#f0f4f7"))
+    button.add_theme_color_override("font_hover_color", Color("#ffffff"))
+    button.add_theme_color_override("font_pressed_color", Color("#ffe4ab"))
+    var normal := Color("#725a34") if primary else Color("#1b354b")
+    var hover := Color("#8b7044") if primary else Color("#2a4b64")
+    var border := Color("#d6b77d") if primary else Color("#496a83")
+    button.add_theme_stylebox_override("normal", _button_style(normal, border))
+    button.add_theme_stylebox_override("hover", _button_style(hover, Color("#d4bd91") if primary else Color("#87a6bd")))
+    button.add_theme_stylebox_override("pressed", _button_style(Color("#425f77"), Color("#f0c77b")))
+    button.add_theme_stylebox_override("disabled", _button_style(Color("#142638"), Color("#2a4053")))
 
 
 func _style_checkbox(check_box: CheckBox) -> void:
