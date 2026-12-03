@@ -4,8 +4,8 @@ const SaveManager = preload("res://scripts/save_manager.gd")
 const GameSettings = preload("res://scripts/game_settings.gd")
 const AppUpdater = preload("res://scripts/app_updater.gd")
 const GAME_SCENE: PackedScene = preload("res://scenes/game.tscn")
-const VERSION_TEXT := "۱.۰.۶"
-const VERSION_CODE := 21
+const VERSION_TEXT := "۱.۰.۷"
+const VERSION_CODE := 22
 
 const SPEED_OPTIONS: Array[Dictionary] = [
     {"label": "توقف پس از ورود", "speed": 0},
@@ -27,6 +27,7 @@ var _check_update_button: Button
 var _install_update_button: Button
 var _update_status_message := "برای بررسی نسخهٔ جدید به اینترنت متصل شوید."
 var _update_check_requested := false
+var _update_action_state := "idle"
 
 
 func _ready() -> void:
@@ -36,6 +37,7 @@ func _ready() -> void:
     _updater = AppUpdater.new()
     add_child(_updater)
     _updater.status_changed.connect(_on_update_status_changed)
+    _updater.download_state_changed.connect(_on_update_download_state_changed)
     _updater.update_available.connect(_on_update_available)
     _build_interface()
     _show_home()
@@ -340,6 +342,7 @@ func _add_update_panel() -> void:
     _install_update_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
     _style_action_button(_install_update_button, true)
     _install_update_button.disabled = not _updater.has_available_update()
+    _refresh_update_action_button()
     _install_update_button.pressed.connect(_download_or_install_update)
     buttons.add_child(_install_update_button)
 
@@ -360,10 +363,47 @@ func _on_update_status_changed(message: String) -> void:
     if is_instance_valid(_update_status_label):
         _update_status_label.text = message
     if is_instance_valid(_check_update_button):
-        _check_update_button.disabled = false
-    if is_instance_valid(_install_update_button):
-        _install_update_button.disabled = not _updater.has_available_update()
+        _check_update_button.disabled = _update_action_state == "checking"
+    _refresh_update_action_button()
 
+
+func _on_update_download_state_changed(state: String) -> void:
+    _update_action_state = state
+    _refresh_update_action_button()
+
+
+func _refresh_update_action_button() -> void:
+    if not is_instance_valid(_install_update_button):
+        return
+    var has_update := _updater.has_available_update()
+    match _update_action_state:
+        "checking":
+            _install_update_button.text = "در حال بررسی…"
+            _install_update_button.disabled = true
+        "downloading":
+            _install_update_button.text = "در حال دانلود…"
+            _install_update_button.disabled = true
+        "ready_to_install":
+            _install_update_button.text = "نصب به‌روزرسانی"
+            _install_update_button.disabled = false
+        "awaiting_permission":
+            _install_update_button.text = "در انتظار مجوز نصب…"
+            _install_update_button.disabled = true
+        "installing":
+            _install_update_button.text = "در حال باز کردن نصب‌کننده…"
+            _install_update_button.disabled = true
+        "up_to_date":
+            _install_update_button.text = "بازی به‌روز است"
+            _install_update_button.disabled = true
+        "external_download":
+            _install_update_button.text = "صفحهٔ دریافت باز شد"
+            _install_update_button.disabled = not has_update
+        "failed":
+            _install_update_button.text = "تلاش دوباره برای دریافت"
+            _install_update_button.disabled = not has_update
+        _:
+            _install_update_button.text = "دریافت به‌روزرسانی"
+            _install_update_button.disabled = not has_update
 
 func _on_update_available(_version: String) -> void:
     if is_instance_valid(_install_update_button):
