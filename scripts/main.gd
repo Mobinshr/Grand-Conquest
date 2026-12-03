@@ -639,7 +639,7 @@ func _on_toggle_diplomacy_pressed() -> void:
 
 
 func _on_diplomacy_changed(country_a: String, country_b: String, summary: String) -> void:
-    var player_country := _diplomacy_manager.player_country_id
+    var player_country: String = _diplomacy_manager.player_country_id
     var affects_selected_pair := (
         (country_a == player_country and country_b == _selected_country_id)
         or (country_b == player_country and country_a == _selected_country_id)
@@ -650,6 +650,10 @@ func _on_diplomacy_changed(country_a: String, country_b: String, summary: String
 
 func _on_diplomacy_event(message: String) -> void:
     _battle_log_label.text = message
+    _on_provinces_changed(
+        _province_manager.provinces,
+        _province_manager.get_controllers()
+    )
 
 
 func _update_economy_panel() -> void:
