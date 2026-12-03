@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.0.5 - In-app updater and expanded settings
+- Added a GitHub Releases version checker and Android Download Manager based APK download from the Settings screen.
+- Opened the Android package installer with read access to the downloaded APK; the user confirms the system install.
+- Added current app version and Android version code to Settings.
+- Expanded persistent game settings to ten options covering simulation speed, autosave cadence, confirmations, map visibility and event notifications.
+- Added regression checks for all ten saved settings and semantic version comparison.
+
 ## 1.0.4 - Main menu and game startup flow
 - Added a dedicated title screen with New Game, Continue, Settings, About and Exit actions.
 - Continue is enabled only when the local save contains all required game-state sections.
