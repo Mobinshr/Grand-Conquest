@@ -4,7 +4,7 @@ config_version=5
 [application]
 config/name="Grand Conquest"
 config/icon="res://assets/grand-conquest-icon.png"
-config/version="1.0.1"
+config/version="1.0.2"
 config/description="A 2D World War II grand strategy prototype."
 run/main_scene="res://scenes/main.tscn"
 
