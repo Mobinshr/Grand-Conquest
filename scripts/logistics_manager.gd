@@ -52,7 +52,7 @@ func advance_day(_day: int, _month: int, _year: int) -> void:
         unit["supply_covered"] = true
         var country_id := str(unit.get("country_id", ""))
         var province_id := str(province.get("id", ""))
-        var connected := _province_manager.is_supply_connected(country_id, province_id)
+        var connected: bool = _province_manager.is_supply_connected(country_id, province_id)
         unit["supply_connected"] = connected
 
         if not connected:
