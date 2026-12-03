@@ -9,9 +9,12 @@
       "aircraft": 420,
       "strength": 1000,
       "attack": 105,
-      "engagement_range": 42.0,
-      "speed": 48.0,
-      "position": [532.0, 150.0]
+      "engagement_range": 42,
+      "speed": 48,
+      "position": [
+        505,
+        135
+      ]
     },
     {
       "id": "POL-AIR-1",
@@ -21,9 +24,12 @@
       "aircraft": 180,
       "strength": 480,
       "attack": 70,
-      "engagement_range": 42.0,
-      "speed": 42.0,
-      "position": [556.0, 150.0]
+      "engagement_range": 42,
+      "speed": 42,
+      "position": [
+        586,
+        135
+      ]
     },
     {
       "id": "FRA-AIR-1",
@@ -33,9 +39,12 @@
       "aircraft": 260,
       "strength": 650,
       "attack": 82,
-      "engagement_range": 42.0,
-      "speed": 44.0,
-      "position": [467.0, 185.0]
+      "engagement_range": 42,
+      "speed": 44,
+      "position": [
+        460,
+        170
+      ]
     },
     {
       "id": "GBR-AIR-1",
@@ -45,9 +54,12 @@
       "aircraft": 310,
       "strength": 760,
       "attack": 90,
-      "engagement_range": 42.0,
-      "speed": 46.0,
-      "position": [449.0, 138.0]
+      "engagement_range": 42,
+      "speed": 46,
+      "position": [
+        446,
+        126
+      ]
     }
   ],
   "fleets": [
@@ -59,9 +71,12 @@
       "ships": 18,
       "strength": 620,
       "attack": 82,
-      "engagement_range": 38.0,
-      "speed": 13.0,
-      "position": [520.0, 132.0]
+      "engagement_range": 38,
+      "speed": 13,
+      "position": [
+        495,
+        110
+      ]
     },
     {
       "id": "POL-NAVAL-1",
@@ -71,9 +86,12 @@
       "ships": 8,
       "strength": 260,
       "attack": 48,
-      "engagement_range": 38.0,
-      "speed": 12.0,
-      "position": [561.0, 137.0]
+      "engagement_range": 38,
+      "speed": 12,
+      "position": [
+        590,
+        105
+      ]
     },
     {
       "id": "GBR-NAVAL-1",
@@ -83,9 +101,12 @@
       "ships": 34,
       "strength": 1050,
       "attack": 118,
-      "engagement_range": 38.0,
-      "speed": 14.0,
-      "position": [458.0, 123.0]
+      "engagement_range": 38,
+      "speed": 14,
+      "position": [
+        465,
+        100
+      ]
     },
     {
       "id": "FRA-NAVAL-1",
@@ -95,9 +116,12 @@
       "ships": 20,
       "strength": 720,
       "attack": 92,
-      "engagement_range": 38.0,
-      "speed": 13.0,
-      "position": [472.0, 220.0]
+      "engagement_range": 38,
+      "speed": 13,
+      "position": [
+        480,
+        240
+      ]
     }
   ]
 }
