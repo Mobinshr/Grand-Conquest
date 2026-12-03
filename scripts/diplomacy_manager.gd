@@ -138,6 +138,14 @@ func advance_day(_day: int, _month: int, _year: int) -> void:
         else:
             _truce_days[key] = remaining
 
+        var countries: PackedStringArray = str(key).split("|")
+        if countries.size() == 2:
+            diplomacy_changed.emit(
+                countries[0],
+                countries[1],
+                get_status_summary(countries[0], countries[1])
+            )
+
 
 func is_at_war(country_a: String, country_b: String) -> bool:
     if not _valid_pair(country_a, country_b) or not _war_checker.is_valid():
