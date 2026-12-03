@@ -11,6 +11,8 @@ const AirNavalManager = preload("res://scripts/air_naval_manager.gd")
 const DiplomacyManager = preload("res://scripts/diplomacy_manager.gd")
 const GameClock = preload("res://scripts/game_clock.gd")
 const SaveManager = preload("res://scripts/save_manager.gd")
+const GameSettings = preload("res://scripts/game_settings.gd")
+const MainMenuScript = preload("res://scripts/main_menu.gd")
 
 
 func _initialize() -> void:
@@ -18,7 +20,32 @@ func _initialize() -> void:
 
 
 func _run_tests() -> void:
-    assert(MainScript != null, "Main scene script must compile without parse errors.")
+    assert(MainScript != null, "Game scene script must compile without parse errors.")
+    assert(MainMenuScript != null, "Main menu script must compile without parse errors.")
+    assert(ResourceLoader.load("res://scenes/main.tscn") is PackedScene, "The project entry scene must load the main menu.")
+    assert(ResourceLoader.load("res://scenes/game.tscn") is PackedScene, "The gameplay scene must be available to the menu.")
+
+    var settings_test_path := "user://grand-conquest-menu-settings-test.json"
+    var settings_test := GameSettings.new(settings_test_path)
+    assert(
+        int(settings_test.get_value("default_speed", -1)) == 0
+        and bool(settings_test.get_value("auto_save", false))
+        and bool(settings_test.get_value("confirm_new_game", false)),
+        "Menu settings must provide safe defaults."
+    )
+    settings_test.set_value("default_speed", 4)
+    settings_test.set_value("auto_save", false)
+    settings_test.set_value("confirm_new_game", false)
+    assert(settings_test.save(), "Menu settings must persist to local device storage.")
+    var restored_settings := GameSettings.new(settings_test_path)
+    assert(
+        int(restored_settings.get_value("default_speed", -1)) == 4
+        and not bool(restored_settings.get_value("auto_save", true))
+        and not bool(restored_settings.get_value("confirm_new_game", true)),
+        "Menu settings must restore the selected values."
+    )
+    var settings_absolute_path := ProjectSettings.globalize_path(settings_test_path)
+    assert(DirAccess.remove_absolute(settings_absolute_path) == OK, "The menu settings test must clean up its temporary file.")
 
     var country_file := FileAccess.open("res://data/countries.json", FileAccess.READ)
     assert(country_file != null, "Country seed data file must exist.")

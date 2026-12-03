@@ -11,13 +11,14 @@ const LogisticsManager = preload("res://scripts/logistics_manager.gd")
 const AirNavalManager = preload("res://scripts/air_naval_manager.gd")
 const DiplomacyManager = preload("res://scripts/diplomacy_manager.gd")
 const SaveManager = preload("res://scripts/save_manager.gd")
+const GameSettings = preload("res://scripts/game_settings.gd")
 
 const MONTH_NAMES: Array[String] = [
     "", "ژانویه", "فوریه", "مارس", "آوریل", "مه", "ژوئن",
     "ژوئیه", "اوت", "سپتامبر", "اکتبر", "نوامبر", "دسامبر"
 ]
 
-const VERSION_TEXT := "۱.۰.۳"
+const VERSION_TEXT := "۱.۰.۴"
 
 var _countries: Array = []
 var _country_by_id: Dictionary = {}
@@ -32,6 +33,7 @@ var _logistics_manager
 var _air_naval_manager
 var _diplomacy_manager
 var _save_manager
+var _game_settings
 var _world_map
 
 var _date_label: Label
@@ -64,6 +66,10 @@ var _army_supply_row: HBoxContainer
 
 func _ready() -> void:
     set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+    var launch_with_save := bool(get_tree().root.get_meta("grand_conquest_continue", false))
+    if get_tree().root.has_meta("grand_conquest_continue"):
+        get_tree().root.remove_meta("grand_conquest_continue")
+    _game_settings = GameSettings.new()
     _load_country_data()
 
     _clock = GameClock.new()
@@ -108,6 +114,7 @@ func _ready() -> void:
     _air_naval_manager.forces_changed.connect(_on_air_naval_forces_changed)
     _air_naval_manager.operation_event.connect(_on_air_naval_event)
     _clock.date_changed.connect(_air_naval_manager.advance_day)
+    _clock.date_changed.connect(_on_autosave_day_changed)
     _diplomacy_manager.diplomacy_changed.connect(_on_diplomacy_changed)
     _diplomacy_manager.diplomacy_event.connect(_on_diplomacy_event)
     _army_manager.armies_changed.connect(_on_armies_changed)
@@ -118,8 +125,10 @@ func _ready() -> void:
     _on_date_changed(_clock.day, _clock.month, _clock.year)
     _select_country(_selected_country_id)
     _update_army_panel()
-    _on_speed_pressed(0)
+    _on_speed_pressed(int(_game_settings.get_value("default_speed", 0)))
     _refresh_save_buttons()
+    if launch_with_save:
+        _on_load_game_pressed()
 
 
 func _process(delta: float) -> void:
@@ -496,6 +505,10 @@ func _build_bottom_dock(parent: VBoxContainer) -> void:
     reset.pressed.connect(_world_map.reset_view)
     action_row_map.add_child(reset)
 
+    var main_menu_button := _make_button("منوی اصلی", Vector2(78, 32))
+    main_menu_button.pressed.connect(_return_to_main_menu)
+    action_row_map.add_child(main_menu_button)
+
     var status_row := HBoxContainer.new()
     status_row.add_theme_constant_override("separation", 10)
     outer.add_child(status_row)
@@ -698,6 +711,13 @@ func _build_save_state() -> Dictionary:
         "diplomacy": _diplomacy_manager.get_save_state(),
         "selected_country_id": _selected_country_id
     }
+
+
+func _on_autosave_day_changed(_day: int, _month: int, _year: int) -> void:
+    if not bool(_game_settings.get_value("auto_save", true)):
+        return
+    if _save_manager.save_game(_build_save_state()):
+        _command_label.text = "ذخیرهٔ خودکار روزانه انجام شد."
 
 
 func _refresh_save_buttons() -> void:
@@ -987,6 +1007,15 @@ func _on_country_captured(
 ) -> void:
     _world_map.set_country_controllers(controllers)
     _select_country(country_id)
+
+
+func _return_to_main_menu() -> void:
+    if not _save_manager.save_game(_build_save_state()):
+        _command_label.text = "ذخیرهٔ پیشرفت انجام نشد؛ بازگشت به منو لغو شد."
+        return
+    var error := get_tree().change_scene_to_file("res://scenes/main.tscn")
+    if error != OK:
+        _command_label.text = "بازگشت به منوی اصلی انجام نشد."
 
 
 func _clear_unit_selection() -> void:
