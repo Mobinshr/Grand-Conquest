@@ -60,6 +60,50 @@ func is_at_war(country_a: String, country_b: String) -> bool:
 	return bool(_war_pairs.get("%s|%s" % [ids[0], ids[1]], false))
 
 
+func set_country_war_state(country_a: String, country_b: String, active: bool) -> bool:
+	if (
+		country_a.is_empty()
+		or country_b.is_empty()
+		or country_a == country_b
+		or not _countries_by_id.has(country_a)
+		or not _countries_by_id.has(country_b)
+	):
+		return false
+	if is_at_war(country_a, country_b) == active:
+		return false
+
+	_set_war(country_a, country_b, active)
+	if not active:
+		var battle_keys: Array = _battles.keys()
+		for battle_key in battle_keys:
+			if not _battles.has(battle_key):
+				continue
+			var key := str(battle_key)
+			var battle: Dictionary = _battles[key]
+			var attacker := _find_unit(str(battle.get("attacker_id", "")))
+			var defender := _find_unit(str(battle.get("defender_id", "")))
+			if attacker.is_empty() or defender.is_empty():
+				continue
+
+			var attacker_country := str(attacker.get("country_id", ""))
+			var defender_country := str(defender.get("country_id", ""))
+			var same_pair := (
+				attacker_country == country_a and defender_country == country_b
+			) or (
+				attacker_country == country_b and defender_country == country_a
+			)
+			if same_pair:
+				_end_battle(key, attacker, defender, false)
+
+		combat_event.emit("آتش‌بس میان %s و %s برقرار شد." % [country_a, country_b])
+	else:
+		combat_event.emit("جنگ میان %s و %s آغاز شد." % [country_a, country_b])
+
+	return true
+
+
+
+
 func get_country_controllers() -> Dictionary:
 	return _controllers.duplicate(true)
 
