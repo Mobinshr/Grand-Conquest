@@ -375,7 +375,7 @@ func _on_update_download_state_changed(state: String) -> void:
 func _refresh_update_action_button() -> void:
     if not is_instance_valid(_install_update_button):
         return
-    var has_update := _updater.has_available_update()
+    var has_update: bool = _updater.has_available_update()
     match _update_action_state:
         "checking":
             _install_update_button.text = "در حال بررسی…"
