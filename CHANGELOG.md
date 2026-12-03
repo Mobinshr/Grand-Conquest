@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.2 - Cartography and unit-counter refinement
+- Added a restrained ocean-current layer, cartographic frame, compass, zoom readout and Persian unit legend.
+- Reworked capital markers into clearer star glyphs and added a tactical reticle for the selected army.
+- Refined infantry and armored-unit symbols and gave the air/naval counters a cleaner center detail.
+- Added subtle depth to panels and buttons while preserving the existing strategy systems and save format.
+
 ## 1.0.1 - Visual polish
 - Refined the strategic map presentation with subtle ocean depth, clearer borders and improved capital markers.
 - Improved army, air-wing and fleet insignias, frontlines and map labels.

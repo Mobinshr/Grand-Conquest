@@ -17,7 +17,7 @@ const MONTH_NAMES: Array[String] = [
     "ژوئیه", "اوت", "سپتامبر", "اکتبر", "نوامبر", "دسامبر"
 ]
 
-const VERSION_TEXT := "۱.۰.۱"
+const VERSION_TEXT := "۱.۰.۲"
 
 var _countries: Array = []
 var _country_by_id: Dictionary = {}
@@ -974,7 +974,11 @@ func _button_style(background: Color, border: Color) -> StyleBoxFlat:
     style.bg_color = background
     style.border_color = border
     style.set_border_width_all(1)
-    style.set_corner_radius_all(7)
+    style.border_width_bottom = 2
+    style.set_corner_radius_all(8)
+    style.shadow_color = Color("#020812", 0.24)
+    style.shadow_size = 3
+    style.shadow_offset = Vector2(0.0, 1.0)
     style.content_margin_left = 8
     style.content_margin_right = 8
     style.content_margin_top = 5
@@ -993,9 +997,10 @@ func _panel_style(background: Color, border: Color) -> StyleBoxFlat:
     style.bg_color = background
     style.border_color = border
     style.set_border_width_all(1)
-    style.set_corner_radius_all(10)
-    style.shadow_color = Color("#020812", 0.28)
-    style.shadow_size = 7
+    style.border_width_bottom = 2
+    style.set_corner_radius_all(11)
+    style.shadow_color = Color("#020812", 0.34)
+    style.shadow_size = 8
     style.shadow_offset = Vector2(0.0, 2.0)
     style.content_margin_left = 11
     style.content_margin_right = 11
