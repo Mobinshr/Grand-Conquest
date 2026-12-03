@@ -1,0 +1,46 @@
+{
+  "note": "این اعداد منابع انتزاعی برای تعادل گیم‌پلی هستند و آمار اقتصادی تاریخی کشورها محسوب نمی‌شوند.",
+  "default": {
+    "industry": 3,
+    "stockpiles": {"supplies": 400, "fuel": 250, "manpower": 18000},
+    "storage": {"supplies": 1200, "fuel": 800, "manpower": 45000},
+    "daily_production": {"supplies": 8, "fuel": 5, "manpower": 8}
+  },
+  "countries": [
+    {
+      "id": "GER",
+      "industry": 8,
+      "stockpiles": {"supplies": 1200, "fuel": 900, "manpower": 52000},
+      "storage": {"supplies": 2400, "fuel": 1800, "manpower": 90000},
+      "daily_production": {"supplies": 30, "fuel": 18, "manpower": 16}
+    },
+    {
+      "id": "POL",
+      "industry": 5,
+      "stockpiles": {"supplies": 800, "fuel": 500, "manpower": 32000},
+      "storage": {"supplies": 1800, "fuel": 1000, "manpower": 58000},
+      "daily_production": {"supplies": 16, "fuel": 8, "manpower": 10}
+    },
+    {
+      "id": "FRA",
+      "industry": 7,
+      "stockpiles": {"supplies": 1050, "fuel": 750, "manpower": 44000},
+      "storage": {"supplies": 2200, "fuel": 1500, "manpower": 85000},
+      "daily_production": {"supplies": 24, "fuel": 14, "manpower": 12}
+    },
+    {
+      "id": "GBR",
+      "industry": 8,
+      "stockpiles": {"supplies": 1000, "fuel": 950, "manpower": 40000},
+      "storage": {"supplies": 2200, "fuel": 1900, "manpower": 80000},
+      "daily_production": {"supplies": 24, "fuel": 20, "manpower": 11}
+    },
+    {
+      "id": "SOV",
+      "industry": 9,
+      "stockpiles": {"supplies": 1450, "fuel": 1250, "manpower": 70000},
+      "storage": {"supplies": 3000, "fuel": 2600, "manpower": 120000},
+      "daily_production": {"supplies": 34, "fuel": 24, "manpower": 20}
+    }
+  ]
+}
