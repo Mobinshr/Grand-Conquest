@@ -4,7 +4,7 @@ config_version=5
 [application]
 config/name="Grand Conquest"
 config/icon="res://assets/grand-conquest-icon.png"
-config/version="1.0.5"
+config/version="1.0.6"
 config/description="A 2D World War II grand strategy prototype."
 run/main_scene="res://scenes/main.tscn"
 
@@ -13,6 +13,7 @@ window/handheld/orientation="landscape"
 window/size/viewport_width=1280
 window/size/viewport_height=720
 window/stretch/mode="canvas_items"
+window/stretch/aspect="expand"
 
 [rendering]
 textures/vram_compression/import_etc2_astc=true
