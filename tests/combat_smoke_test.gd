@@ -755,7 +755,6 @@ func _run_tests() -> void:
     print("Checkpoint: versioned save file, clock, armies, combat, provinces, economy, AI, diplomacy and air/naval state restored successfully")
 
     print("Gameplay smoke tests passed: historical map, land combat and movement, AI, economy, logistics, air/naval operations, diplomacy and full save/load round trip.")
-    print("Gameplay smoke tests passed: historical map, land combat and movement, AI, economy, logistics, air/naval operations, diplomacy and full save/load round trip.") historical map, land combat and movement, AI, economy, logistics, air/naval operations and diplomacy including peace and truces.")
     quit(0)
 
 
