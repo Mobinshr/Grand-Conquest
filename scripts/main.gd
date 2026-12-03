@@ -492,7 +492,7 @@ func _on_special_force_destination_tapped(map_position: Vector2) -> void:
         clampf(map_position.y, 0.0, 500.0)
     )
     if _air_naval_manager.issue_order(destination):
-        var force_type := _air_naval_manager.selected_type
+        var force_type: String = _air_naval_manager.selected_type
         _command_label.text = "مأموریت گشت هوایی ثبت شد." if force_type == "air" else "ناوگان به مقصد دریایی حرکت می‌کند."
     else:
         _command_label.text = "مقصد مأموریت باید از موقعیت فعلی فاصله داشته باشد."
