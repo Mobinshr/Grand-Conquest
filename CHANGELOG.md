@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.8.0 - Connected operational-area movement
+- Added breadth-first route finding over reciprocal operational-area adjacency links.
+- Restricted land movement to connected areas owned by the unit country, controlled by it, or reachable through an active war.
+- Changed player and AI movement to follow province-center waypoints and display the full route on the map.
+- Added regression checks for network integrity, reachable and unreachable destinations, AI route use and incremental waypoint movement.
+
 ## 0.7.0 - Initial country command AI
 - Added a data-driven country AI configuration with Germany as the player country and Poland as the initial AI-controlled country.
 - Added deterministic, periodic target selection and direct movement orders toward the nearest eligible enemy unit at war.
