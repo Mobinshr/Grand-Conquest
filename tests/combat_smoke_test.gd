@@ -73,8 +73,9 @@ func _run_tests() -> void:
         movement_route.size() >= 2,
         "A connected land route must be found from western Germany to the Warsaw area."
     )
+    var final_route_point: Vector2 = movement_route[movement_route.size() - 1]
     assert(
-        (movement_route[movement_route.size() - 1] as Vector2).distance_to(routed_destination) < 0.01,
+        final_route_point.distance_to(routed_destination) < 0.01,
         "A movement route must terminate at the requested destination."
     )
     assert(
