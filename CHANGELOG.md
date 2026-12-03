@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.10.0 - Basic air and naval operations
+- Added data-driven sample air wings and naval fleets with independent map counters.
+- Added separate selection, patrol orders and direct movement for aircraft groups and fleets.
+- Added daily air and naval engagements between hostile forces with active missions inside engagement range.
+- Added automated coverage for force loading, movement, reserve posture and air/naval combat.
+
 ## 0.9.0 - Basic economy and capital supply network
 - Added data-driven daily production, storage capacity and stockpiles for supplies, fuel and manpower.
 - Added capital-connected supply checks over friendly operational areas and daily resource consumption for connected armies.
