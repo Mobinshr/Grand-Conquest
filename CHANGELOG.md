@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.0.1 - Visual polish
+- Refined the strategic map presentation with subtle ocean depth, clearer borders and improved capital markers.
+- Improved army, air-wing and fleet insignias, frontlines and map labels.
+- Refreshed the Persian game HUD with a unified dark theme, softer panels and clearer button states.
+
 ## 1.0.0 - First major release milestone
 - Set the first 1.0.0 release milestone while retaining the gameplay systems introduced through 0.12.0.
 - Added the new Grand Conquest launcher icon to the Godot project and Android export preset.
