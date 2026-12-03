@@ -221,18 +221,23 @@ func _poll_download() -> void:
     var cursor = _download_manager.query(query)
     if cursor == null:
         _download_timer.stop()
-        status_changed.emit("بررسی وضعیت دانلود ممکن نشد.")
+        _download_id = -1
+        status_changed.emit("بررسی وضعیت دانلود ممکن نشد؛ می‌توانید دوباره تلاش کنید.")
         return
 
     if not cursor.moveToFirst():
         cursor.close()
+        _download_timer.stop()
+        _download_id = -1
+        status_changed.emit("دانلود در Android Download Manager پیدا نشد؛ دوباره تلاش کنید.")
         return
 
     var status_index := int(cursor.getColumnIndex("status"))
     if status_index < 0:
         cursor.close()
         _download_timer.stop()
-        status_changed.emit("وضعیت دانلود از Android Download Manager قابل خواندن نیست.")
+        _download_id = -1
+        status_changed.emit("وضعیت دانلود از Android Download Manager قابل خواندن نیست؛ دوباره تلاش کنید.")
         return
 
     var download_status := int(cursor.getInt(status_index))
@@ -241,7 +246,8 @@ func _poll_download() -> void:
         _download_timer.stop()
         _download_uri = _download_manager.getUriForDownloadedFile(_download_id)
         if _download_uri == null:
-            status_changed.emit("دانلود کامل شد، اما نشانی امن فایل APK دریافت نشد.")
+            _download_id = -1
+            status_changed.emit("دانلود کامل شد، اما نشانی امن فایل APK دریافت نشد؛ دوباره تلاش کنید.")
             return
         status_changed.emit("دانلود کامل شد؛ برای باز کردن نصب‌کننده روی «نصب به‌روزرسانی» بزنید.")
     elif download_status == 16:
