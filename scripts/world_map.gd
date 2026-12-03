@@ -130,9 +130,10 @@ func _draw_ocean_currents() -> void:
         for sample in range(61):
             var map_x := float(sample) / 60.0 * MAP_SIZE.x
             var phase := float(row_index) * 1.37
-            var map_y := base_rows[row_index] \
-                + sin(map_x * 0.012 + phase) * 5.5 \
+            var map_y := base_rows[row_index] + (
+                sin(map_x * 0.012 + phase) * 5.5
                 + cos(map_x * 0.026 + phase * 0.7) * 2.2
+            )
             points.append(_map_to_screen(Vector2(map_x, map_y)))
         draw_polyline(points, current_color, 1.2, true)
 
@@ -179,7 +180,7 @@ func _draw_map_frame() -> void:
         )
 
 
-func _draw_hud_plate(rect: Rect2, accent: Color = Color("#d9b879")) -> void:
+func _draw_hud_plate(rect: Rect2, accent: Color) -> void:
     var plate := StyleBoxFlat.new()
     plate.bg_color = Color("#071522", 0.91)
     plate.border_color = Color("#6f899d", 0.62)
@@ -197,7 +198,7 @@ func _draw_hud_plate(rect: Rect2, accent: Color = Color("#d9b879")) -> void:
 
 func _draw_map_titleplate() -> void:
     var rect := Rect2(Vector2(12.0, 12.0), Vector2(158.0, 44.0))
-    _draw_hud_plate(rect)
+    _draw_hud_plate(rect, Color("#d9b879"))
     draw_string(
         ThemeDB.fallback_font,
         Vector2(23.0, 31.0),
