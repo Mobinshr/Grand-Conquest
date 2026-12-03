@@ -378,6 +378,14 @@ func _to_ascii_digits(value: String) -> String:
     return result
 
 
+func _to_persian_digits(value: String) -> String:
+    var result := value
+    var persian := ["۰", "۱", "۲", "۳", "۴", "۵", "۶", "۷", "۸", "۹"]
+    for index in range(persian.size()):
+        result = result.replace(str(index), persian[index])
+    return result
+
+
 func _save_settings() -> void:
     for key in _setting_pickers.keys():
         var picker: OptionButton = _setting_pickers[key]
