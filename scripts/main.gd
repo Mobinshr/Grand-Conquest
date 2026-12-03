@@ -9,13 +9,14 @@ const AIManager = preload("res://scripts/ai_manager.gd")
 const EconomyManager = preload("res://scripts/economy_manager.gd")
 const LogisticsManager = preload("res://scripts/logistics_manager.gd")
 const AirNavalManager = preload("res://scripts/air_naval_manager.gd")
+const DiplomacyManager = preload("res://scripts/diplomacy_manager.gd")
 
 const MONTH_NAMES: Array[String] = [
     "", "ژانویه", "فوریه", "مارس", "آوریل", "مه", "ژوئن",
     "ژوئیه", "اوت", "سپتامبر", "اکتبر", "نوامبر", "دسامبر"
 ]
 
-const VERSION_TEXT := "۰.۱۰.۰"
+const VERSION_TEXT := "۰.۱۱.۰"
 
 var _countries: Array = []
 var _country_by_id: Dictionary = {}
@@ -28,6 +29,7 @@ var _ai_manager
 var _economy_manager
 var _logistics_manager
 var _air_naval_manager
+var _diplomacy_manager
 var _world_map
 
 var _date_label: Label
@@ -35,6 +37,7 @@ var _speed_label: Label
 var _country_name_label: Label
 var _capital_label: Label
 var _economy_label: Label
+var _diplomacy_label: Label
 var _province_name_label: Label
 var _province_control_label: Label
 var _army_name_label: Label
@@ -44,6 +47,8 @@ var _battle_log_label: Label
 
 var _country_panel: PanelContainer
 var _country_picker_button: Button
+var _diplomacy_improve_button: Button
+var _diplomacy_war_button: Button
 var _speed_buttons: Array[Button] = []
 
 
@@ -54,6 +59,11 @@ func _ready() -> void:
     _clock = GameClock.new()
     _army_manager = ArmyManager.new()
     _combat_manager = CombatManager.new(_countries, _army_manager.armies)
+    _diplomacy_manager = DiplomacyManager.new(
+        _countries,
+        Callable(_combat_manager, "is_at_war"),
+        Callable(_combat_manager, "set_country_war_state")
+    )
     _province_manager = ProvinceManager.new(
         _countries,
         _army_manager.armies,
@@ -77,6 +87,7 @@ func _ready() -> void:
     _province_manager.provinces_changed.connect(_on_provinces_changed)
     _province_manager.province_captured.connect(_on_province_captured)
     _clock.date_changed.connect(_on_date_changed)
+    _clock.date_changed.connect(_diplomacy_manager.advance_day)
     _clock.date_changed.connect(_economy_manager.advance_day)
     _clock.date_changed.connect(_logistics_manager.advance_day)
     _clock.date_changed.connect(_combat_manager.advance_day)
@@ -86,6 +97,8 @@ func _ready() -> void:
     _air_naval_manager.forces_changed.connect(_on_air_naval_forces_changed)
     _air_naval_manager.operation_event.connect(_on_air_naval_event)
     _clock.date_changed.connect(_air_naval_manager.advance_day)
+    _diplomacy_manager.diplomacy_changed.connect(_on_diplomacy_changed)
+    _diplomacy_manager.diplomacy_event.connect(_on_diplomacy_event)
     _army_manager.armies_changed.connect(_on_armies_changed)
     _combat_manager.combat_event.connect(_on_combat_event)
     _combat_manager.country_captured.connect(_on_country_captured)
@@ -314,7 +327,7 @@ func _build_country_picker(parent: VBoxContainer) -> void:
 
 func _build_bottom_dock(parent: VBoxContainer) -> void:
     var panel := _make_panel(Color("#152538"), Color("#3d566d"))
-    panel.custom_minimum_size = Vector2(0, 104)
+    panel.custom_minimum_size = Vector2(0, 128)
     parent.add_child(panel)
 
     var outer := VBoxContainer.new()
@@ -349,6 +362,8 @@ func _build_bottom_dock(parent: VBoxContainer) -> void:
 
     _economy_label = _make_label("آذوقه —  •  سوخت —  •  نیروی انسانی —", 8, Color("#9eb8a8"))
     country_box.add_child(_economy_label)
+    _diplomacy_label = _make_label("رابطهٔ دیپلماتیک: —", 8, Color("#b7c5d6"))
+    country_box.add_child(_diplomacy_label)
 
     var divider := VSeparator.new()
     main_row.add_child(divider)
@@ -372,6 +387,14 @@ func _build_bottom_dock(parent: VBoxContainer) -> void:
     _country_picker_button.toggle_mode = true
     _country_picker_button.pressed.connect(_toggle_country_picker)
     action_box.add_child(_country_picker_button)
+
+    _diplomacy_improve_button = _make_button("بهبود رابطه", Vector2(88, 36))
+    _diplomacy_improve_button.pressed.connect(_on_improve_relations_pressed)
+    action_box.add_child(_diplomacy_improve_button)
+
+    _diplomacy_war_button = _make_button("اعلان جنگ", Vector2(88, 36))
+    _diplomacy_war_button.pressed.connect(_on_toggle_diplomacy_pressed)
+    action_box.add_child(_diplomacy_war_button)
 
     var clear_button := _make_button("لغو یگان", Vector2(76, 36))
     clear_button.pressed.connect(_clear_unit_selection)
@@ -449,6 +472,7 @@ func _select_country(country_id: String) -> void:
     _country_name_label.text = str(country.get("name", "—"))
     _capital_label.text = "پایتخت: " + str(country.get("capital", "—"))
     _update_economy_panel()
+    _update_diplomacy_panel()
     if is_instance_valid(_world_map):
         _world_map.set_selected_country(country_id)
 
@@ -569,6 +593,67 @@ func _on_map_tapped(map_position: Vector2) -> void:
         _command_label.text = "مقصد به موقعیت فعلی یگان بیش از حد نزدیک است."
     else:
         _command_label.text = "مسیر حرکت از مناطق متصل جبهه تعیین شد."
+
+
+func _update_diplomacy_panel() -> void:
+    if _diplomacy_manager == null or not is_instance_valid(_diplomacy_label):
+        return
+
+    var player_country: String = _diplomacy_manager.player_country_id
+    var target_country: String = _selected_country_id
+    var is_player_country := player_country == target_country
+    var at_war: bool = _diplomacy_manager.is_at_war(player_country, target_country)
+    var truce_days: int = _diplomacy_manager.get_truce_days(player_country, target_country)
+
+    _diplomacy_label.text = _to_persian_digits(
+        _diplomacy_manager.get_status_summary(player_country, target_country)
+    )
+    _diplomacy_improve_button.disabled = is_player_country or at_war
+    _diplomacy_war_button.disabled = is_player_country or (not at_war and truce_days > 0)
+    _diplomacy_war_button.text = "پیشنهاد صلح" if at_war else "اعلان جنگ"
+
+
+func _on_improve_relations_pressed() -> void:
+    if _diplomacy_manager.improve_relations(
+        _diplomacy_manager.player_country_id,
+        _selected_country_id
+    ):
+        _command_label.text = "روابط دیپلماتیک ۱۰ امتیاز بهتر شد."
+    else:
+        _command_label.text = "در وضعیت فعلی امکان بهبود روابط وجود ندارد."
+
+
+func _on_toggle_diplomacy_pressed() -> void:
+    var player_country: String = _diplomacy_manager.player_country_id
+    var target_country := _selected_country_id
+    if _diplomacy_manager.is_at_war(player_country, target_country):
+        if _diplomacy_manager.offer_peace(player_country, target_country):
+            _command_label.text = "آتش‌بس برقرار شد؛ تا پایان مهلت، اعلان جنگ دوباره ممکن نیست."
+        else:
+            _command_label.text = "پیشنهاد صلح پذیرفته نشد."
+    else:
+        if _diplomacy_manager.declare_war(player_country, target_country):
+            _command_label.text = "اعلان جنگ ثبت شد."
+        else:
+            _command_label.text = "اعلان جنگ ممکن نیست؛ کشور یا وضعیت آتش‌بس را بررسی کنید."
+
+
+func _on_diplomacy_changed(country_a: String, country_b: String, summary: String) -> void:
+    var player_country: String = _diplomacy_manager.player_country_id
+    var affects_selected_pair := (
+        (country_a == player_country and country_b == _selected_country_id)
+        or (country_b == player_country and country_a == _selected_country_id)
+    )
+    if affects_selected_pair:
+        _update_diplomacy_panel()
+
+
+func _on_diplomacy_event(message: String) -> void:
+    _battle_log_label.text = message
+    _on_provinces_changed(
+        _province_manager.provinces,
+        _province_manager.get_controllers()
+    )
 
 
 func _update_economy_panel() -> void:

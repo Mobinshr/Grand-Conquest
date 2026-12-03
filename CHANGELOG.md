@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.11.0 - Bilateral diplomacy and truces
+- Added data-driven bilateral relation scores and a country diplomacy panel.
+- Added relation improvement, war declaration and peace offers connected to the combat engine.
+- Added 30-day truces that prevent an immediate renewed declaration of war.
+- Ending a war now releases armies from active battles between the two countries.
+- Added regression coverage for starting relations, symmetric improvements, war/peace state, battle release and truce expiry.
+
 ## 0.10.0 - Basic air and naval operations
 - Added data-driven sample air wings and naval fleets with independent map counters.
 - Added separate selection, patrol orders and direct movement for aircraft groups and fleets.
