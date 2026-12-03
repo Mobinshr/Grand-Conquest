@@ -171,7 +171,7 @@ func _show_home(status_message: String = "") -> void:
     _add_section_title("منوی اصلی", "به Grand Conquest خوش آمدید")
 
     _add_menu_button("شروع بازی جدید", Callable(self, "_start_new_game"), true)
-    var continue_button := _make_menu_button("ادامهٔ بازی", Callable(self, "_continue_game"))
+    var continue_button := _add_menu_button("ادامهٔ بازی", Callable(self, "_continue_game"))
     continue_button.disabled = not _has_valid_save()
 
     _add_menu_button("تنظیمات", Callable(self, "_show_settings"))
