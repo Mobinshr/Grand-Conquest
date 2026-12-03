@@ -97,6 +97,49 @@ func get_country_provinces(country_id: String) -> Array:
 	return result
 
 
+
+func is_supply_connected(country_id: String, province_id: String) -> bool:
+	if country_id.is_empty() or province_id.is_empty():
+		return false
+	if not _province_by_id.has(province_id):
+		return false
+
+	var capital_ids: Array[String] = []
+	for province in provinces:
+		var candidate_id := str(province.get("id", ""))
+		if str(province.get("country_id", "")) != country_id:
+			continue
+		if not bool(province.get("capital", false)):
+			continue
+		if get_controller(candidate_id) == country_id:
+			capital_ids.append(candidate_id)
+
+	if capital_ids.is_empty():
+		return false
+
+	var frontier: Array[String] = []
+	var visited: Dictionary = {}
+	for capital_id in capital_ids:
+		frontier.append(capital_id)
+		visited[capital_id] = true
+
+	while not frontier.is_empty():
+		var current_id: String = frontier.pop_front()
+		if current_id == province_id:
+			return true
+
+		var current: Dictionary = get_province(current_id)
+		for neighbor_value in current.get("neighbors", []):
+			var neighbor_id := str(neighbor_value)
+			if visited.has(neighbor_id) or not _province_by_id.has(neighbor_id):
+				continue
+			if get_controller(neighbor_id) != country_id:
+				continue
+			visited[neighbor_id] = true
+			frontier.append(neighbor_id)
+
+	return false
+
 func get_frontlines() -> Array:
 	var lines: Array = []
 	var seen: Dictionary = {}
