@@ -208,53 +208,53 @@ func _pair_key(country_a: String, country_b: String) -> String:
 
 
 func get_save_state() -> Dictionary:
-	return {
-		"player_country_id": player_country_id,
-		"truce_duration_days": truce_duration_days,
-		"relations": _relations.duplicate(true),
-		"truce_days": _truce_days.duplicate(true)
-	}
+    return {
+        "player_country_id": player_country_id,
+        "truce_duration_days": truce_duration_days,
+        "relations": _relations.duplicate(true),
+        "truce_days": _truce_days.duplicate(true)
+    }
 
 
 func load_save_state(state: Dictionary) -> bool:
-	var saved_relations = state.get("relations", {})
-	var saved_truces = state.get("truce_days", {})
-	if not saved_relations is Dictionary or not saved_truces is Dictionary:
-		return false
+    var saved_relations = state.get("relations", {})
+    var saved_truces = state.get("truce_days", {})
+    if not saved_relations is Dictionary or not saved_truces is Dictionary:
+        return false
 
-	var saved_player := str(state.get("player_country_id", player_country_id))
-	if _country_ids.has(saved_player):
-		player_country_id = saved_player
-	truce_duration_days = maxi(
-		1,
-		int(state.get("truce_duration_days", truce_duration_days))
-	)
+    var saved_player := str(state.get("player_country_id", player_country_id))
+    if _country_ids.has(saved_player):
+        player_country_id = saved_player
+    truce_duration_days = maxi(
+        1,
+        int(state.get("truce_duration_days", truce_duration_days))
+    )
 
-	for key in saved_relations.keys():
-		var countries: PackedStringArray = str(key).split("|")
-		if countries.size() != 2 or not _valid_pair(countries[0], countries[1]):
-			continue
-		_relations[str(key)] = clampi(
-			int(saved_relations[key]),
-			RELATION_MIN,
-			RELATION_MAX
-		)
+    for key in saved_relations.keys():
+        var countries: PackedStringArray = str(key).split("|")
+        if countries.size() != 2 or not _valid_pair(countries[0], countries[1]):
+            continue
+        _relations[str(key)] = clampi(
+            int(saved_relations[key]),
+            RELATION_MIN,
+            RELATION_MAX
+        )
 
-	_truce_days.clear()
-	for key in saved_truces.keys():
-		var countries: PackedStringArray = str(key).split("|")
-		if countries.size() != 2 or not _valid_pair(countries[0], countries[1]):
-			continue
-		var remaining := maxi(0, int(saved_truces[key]))
-		if remaining > 0:
-			_truce_days[str(key)] = remaining
+    _truce_days.clear()
+    for key in saved_truces.keys():
+        var countries: PackedStringArray = str(key).split("|")
+        if countries.size() != 2 or not _valid_pair(countries[0], countries[1]):
+            continue
+        var remaining := maxi(0, int(saved_truces[key]))
+        if remaining > 0:
+            _truce_days[str(key)] = remaining
 
-	for key in _truce_days.keys():
-		var countries: PackedStringArray = str(key).split("|")
-		if countries.size() == 2:
-			diplomacy_changed.emit(
-				countries[0],
-				countries[1],
-				get_status_summary(countries[0], countries[1])
-			)
-	return true
+    for key in _truce_days.keys():
+        var countries: PackedStringArray = str(key).split("|")
+        if countries.size() == 2:
+            diplomacy_changed.emit(
+                countries[0],
+                countries[1],
+                get_status_summary(countries[0], countries[1])
+            )
+    return true
