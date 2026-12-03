@@ -79,9 +79,18 @@ func _normalize_profile(source: Dictionary) -> Dictionary:
     var profile: Dictionary = source.duplicate(true)
     profile["industry"] = maxi(0, int(profile.get("industry", 0)))
 
-    var stockpiles: Dictionary = profile.get("stockpiles", {}).duplicate(true)
-    var storage: Dictionary = profile.get("storage", {}).duplicate(true)
-    var production: Dictionary = profile.get("daily_production", {}).duplicate(true)
+    var stockpiles: Dictionary = {}
+    var storage: Dictionary = {}
+    var production: Dictionary = {}
+    var raw_stockpiles = profile.get("stockpiles", {})
+    var raw_storage = profile.get("storage", {})
+    var raw_production = profile.get("daily_production", {})
+    if raw_stockpiles is Dictionary:
+        stockpiles = raw_stockpiles.duplicate(true)
+    if raw_storage is Dictionary:
+        storage = raw_storage.duplicate(true)
+    if raw_production is Dictionary:
+        production = raw_production.duplicate(true)
 
     for resource in RESOURCE_KEYS:
         var capacity := maxf(float(storage.get(resource, 0.0)), 0.0)
