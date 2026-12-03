@@ -208,19 +208,33 @@ jobs:
           godot --headless --path . --quit-after 10
           godot --headless --path . --script res://tests/combat_smoke_test.gd
 
-      - name: Install Gradle template and export Android APK
+      - name: Install Gradle template and export optimized Android APK
         shell: bash
         env:
           APK_NAME: ${{ steps.app_version.outputs.apk_name }}
         run: |
           set -euo pipefail
           mkdir -p build
-          # Godot documents this flag as part of the export invocation.
-          # A bounded command prevents a stalled editor/template operation from
-          # consuming the complete 45-minute workflow budget.
+          # Export with the optimized release template, not the debug template.
+          # The workflow applies the permanent signing certificate immediately
+          # after export with apksigner, so disable Godot's own preset signing in
+          # this ephemeral runner copy (the tracked preset remains unchanged).
+          python - <<'PY'
+          from pathlib import Path
+
+          path = Path("export_presets.cfg")
+          source = path.read_text(encoding="utf-8")
+          marker = "package/signed=true"
+          if source.count(marker) != 1:
+              raise SystemExit("Expected exactly one Android package/signed setting")
+          path.write_text(source.replace(marker, "package/signed=false", 1), encoding="utf-8")
+          print("CI export preset set to unsigned Release; permanent signing follows.")
+          PY
+          # Godot documents --install-android-build-template as part of the
+          # export invocation. Bound it to prevent a stalled editor process.
           timeout --signal=TERM --kill-after=30s 600s \
             godot --headless --path . --verbose --install-android-build-template \
-              --export-debug "Android" "build/$APK_NAME"
+              --export-release "Android" "build/$APK_NAME"
           test -s "build/$APK_NAME"
           test -d android/build
 
