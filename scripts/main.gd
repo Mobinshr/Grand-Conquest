@@ -10,13 +10,14 @@ const EconomyManager = preload("res://scripts/economy_manager.gd")
 const LogisticsManager = preload("res://scripts/logistics_manager.gd")
 const AirNavalManager = preload("res://scripts/air_naval_manager.gd")
 const DiplomacyManager = preload("res://scripts/diplomacy_manager.gd")
+const SaveManager = preload("res://scripts/save_manager.gd")
 
 const MONTH_NAMES: Array[String] = [
     "", "ژانویه", "فوریه", "مارس", "آوریل", "مه", "ژوئن",
     "ژوئیه", "اوت", "سپتامبر", "اکتبر", "نوامبر", "دسامبر"
 ]
 
-const VERSION_TEXT := "۰.۱۱.۰"
+const VERSION_TEXT := "۰.۱۲.۰"
 
 var _countries: Array = []
 var _country_by_id: Dictionary = {}
@@ -30,6 +31,7 @@ var _economy_manager
 var _logistics_manager
 var _air_naval_manager
 var _diplomacy_manager
+var _save_manager
 var _world_map
 
 var _date_label: Label
@@ -49,6 +51,8 @@ var _country_panel: PanelContainer
 var _country_picker_button: Button
 var _diplomacy_improve_button: Button
 var _diplomacy_war_button: Button
+var _save_button: Button
+var _load_button: Button
 var _speed_buttons: Array[Button] = []
 
 
@@ -57,6 +61,7 @@ func _ready() -> void:
     _load_country_data()
 
     _clock = GameClock.new()
+    _save_manager = SaveManager.new()
     _army_manager = ArmyManager.new()
     _combat_manager = CombatManager.new(_countries, _army_manager.armies)
     _diplomacy_manager = DiplomacyManager.new(
@@ -108,6 +113,7 @@ func _ready() -> void:
     _select_country(_selected_country_id)
     _update_army_panel()
     _on_speed_pressed(0)
+    _refresh_save_buttons()
 
 
 func _process(delta: float) -> void:
@@ -396,6 +402,14 @@ func _build_bottom_dock(parent: VBoxContainer) -> void:
     _diplomacy_war_button.pressed.connect(_on_toggle_diplomacy_pressed)
     action_box.add_child(_diplomacy_war_button)
 
+    _save_button = _make_button("ذخیره", Vector2(62, 36))
+    _save_button.pressed.connect(_on_save_game_pressed)
+    action_box.add_child(_save_button)
+
+    _load_button = _make_button("بارگذاری", Vector2(68, 36))
+    _load_button.pressed.connect(_on_load_game_pressed)
+    action_box.add_child(_load_button)
+
     var clear_button := _make_button("لغو یگان", Vector2(76, 36))
     clear_button.pressed.connect(_clear_unit_selection)
     action_box.add_child(clear_button)
@@ -593,6 +607,115 @@ func _on_map_tapped(map_position: Vector2) -> void:
         _command_label.text = "مقصد به موقعیت فعلی یگان بیش از حد نزدیک است."
     else:
         _command_label.text = "مسیر حرکت از مناطق متصل جبهه تعیین شد."
+
+
+func _build_save_state() -> Dictionary:
+    return {
+        "clock": _clock.get_save_state(),
+        "armies": _army_manager.get_save_state(),
+        "combat": _combat_manager.get_save_state(),
+        "provinces": _province_manager.get_save_state(),
+        "economy": _economy_manager.get_save_state(),
+        "ai": _ai_manager.get_save_state(),
+        "air_naval": _air_naval_manager.get_save_state(),
+        "diplomacy": _diplomacy_manager.get_save_state(),
+        "selected_country_id": _selected_country_id
+    }
+
+
+func _refresh_save_buttons() -> void:
+    if is_instance_valid(_load_button):
+        _load_button.disabled = not _save_manager.has_save()
+
+
+func _on_save_game_pressed() -> void:
+    if _save_manager.save_game(_build_save_state()):
+        _command_label.text = "بازی با موفقیت در حافظهٔ دستگاه ذخیره شد."
+    else:
+        _command_label.text = "ذخیرهٔ بازی انجام نشد؛ فضای ذخیره‌سازی را بررسی کنید."
+    _refresh_save_buttons()
+
+
+func _on_load_game_pressed() -> void:
+    var load_result: Dictionary = _save_manager.load_game()
+    if not bool(load_result.get("ok", false)):
+        _command_label.text = "بارگذاری ممکن نیست؛ فایل ذخیره وجود ندارد یا معتبر نیست."
+        _refresh_save_buttons()
+        return
+
+    var state = load_result.get("state", {})
+    var required_sections: Array[String] = [
+        "clock",
+        "armies",
+        "combat",
+        "provinces",
+        "economy",
+        "ai",
+        "air_naval",
+        "diplomacy"
+    ]
+    if not state is Dictionary:
+        _command_label.text = "ساختار فایل ذخیره معتبر نیست."
+        return
+    for section in required_sections:
+        if not state.get(section, null) is Dictionary:
+            _command_label.text = "فایل ذخیره ناقص است؛ بازی تغییر نکرد."
+            return
+
+    var clock_preview = GameClock.new()
+    if not clock_preview.load_save_state(state["clock"]):
+        _command_label.text = "تاریخ یا سرعت ذخیره‌شده معتبر نیست؛ بازی تغییر نکرد."
+        return
+
+    if not _army_manager.load_save_state(state["armies"]):
+        _command_label.text = "اطلاعات یگان‌ها قابل بازیابی نیست."
+        return
+    if not _combat_manager.load_save_state(state["combat"]):
+        _command_label.text = "وضعیت جنگ‌ها قابل بازیابی نیست."
+        return
+    if not _province_manager.load_save_state(state["provinces"]):
+        _command_label.text = "کنترل مناطق عملیاتی قابل بازیابی نیست."
+        return
+    if not _economy_manager.load_save_state(state["economy"]):
+        _command_label.text = "ذخایر اقتصادی قابل بازیابی نیست."
+        return
+    if not _ai_manager.load_save_state(state["ai"]):
+        _command_label.text = "وضعیت هوش مصنوعی قابل بازیابی نیست."
+        return
+    if not _diplomacy_manager.load_save_state(state["diplomacy"]):
+        _command_label.text = "روابط دیپلماتیک قابل بازیابی نیست."
+        return
+    if not _air_naval_manager.load_save_state(state["air_naval"]):
+        _command_label.text = "وضعیت نیروهای هوایی و دریایی قابل بازیابی نیست."
+        return
+    if not _clock.load_save_state(state["clock"]):
+        _command_label.text = "زمان بازی قابل بازیابی نیست."
+        return
+
+    var requested_country := str(state.get(
+        "selected_country_id",
+        _diplomacy_manager.player_country_id
+    ))
+    _selected_country_id = requested_country if _country_by_id.has(requested_country) else _diplomacy_manager.player_country_id
+
+    _world_map.set_country_controllers(_combat_manager.get_country_controllers())
+    _on_provinces_changed(
+        _province_manager.provinces,
+        _province_manager.get_controllers()
+    )
+    _on_armies_changed(_army_manager.armies, _army_manager.selected_id)
+    _on_air_naval_forces_changed(
+        _air_naval_manager.air_wings,
+        _air_naval_manager.fleets,
+        _air_naval_manager.selected_type,
+        _air_naval_manager.selected_id
+    )
+    _select_country(_selected_country_id)
+    _on_date_changed(_clock.day, _clock.month, _clock.year)
+    _on_speed_pressed(_clock.speed)
+    _update_army_panel()
+    _command_label.text = "بازی از فایل ذخیره با موفقیت بارگذاری شد."
+    _refresh_save_buttons()
 
 
 func _update_diplomacy_panel() -> void:
