@@ -171,6 +171,92 @@ func _resolve_domain(forces: Array, domain_name: String) -> void:
     forces_changed.emit(air_wings, fleets, selected_type, selected_id)
 
 
+
+
+func get_save_state() -> Dictionary:
+	return {
+		"air_wings": _serialize_force_list(air_wings),
+		"fleets": _serialize_force_list(fleets),
+		"selected_type": selected_type,
+		"selected_id": selected_id
+	}
+
+
+func _serialize_force_list(forces: Array) -> Array:
+	var result: Array = []
+	for force in forces:
+		if not force is Dictionary:
+			continue
+		var position: Vector2 = force.get("position", Vector2.ZERO)
+		var target: Vector2 = force.get("target", position)
+		result.append({
+			"id": str(force.get("id", "")),
+			"position": [position.x, position.y],
+			"target": [target.x, target.y],
+			"strength": maxi(0, int(force.get("strength", 0))),
+			"moving": bool(force.get("moving", false)),
+			"destroyed": bool(force.get("destroyed", false)),
+			"mission": str(force.get("mission", "reserve"))
+		})
+	return result
+
+
+func load_save_state(state: Dictionary) -> bool:
+	var saved_air = state.get("air_wings", [])
+	var saved_fleets = state.get("fleets", [])
+	if not saved_air is Array or not saved_fleets is Array:
+		return false
+
+	_apply_force_list(air_wings, saved_air)
+	_apply_force_list(fleets, saved_fleets)
+
+	var requested_type := str(state.get("selected_type", ""))
+	var requested_id := str(state.get("selected_id", ""))
+	selected_type = ""
+	selected_id = ""
+	if _find_saved_force(requested_type, requested_id):
+		selected_type = requested_type
+		selected_id = requested_id
+
+	forces_changed.emit(air_wings, fleets, selected_type, selected_id)
+	return true
+
+
+func _apply_force_list(forces: Array, saved_forces: Array) -> void:
+	var by_id: Dictionary = {}
+	for saved_force in saved_forces:
+		if saved_force is Dictionary:
+			var force_id := str(saved_force.get("id", ""))
+			if not force_id.is_empty():
+				by_id[force_id] = saved_force
+
+	for force in forces:
+		var force_id := str(force.get("id", ""))
+		if not by_id.has(force_id):
+			continue
+		var saved: Dictionary = by_id[force_id]
+		var position: Array = saved.get("position", [])
+		var target: Array = saved.get("target", [])
+		if position.size() >= 2:
+			force["position"] = Vector2(float(position[0]), float(position[1]))
+		if target.size() >= 2:
+			force["target"] = Vector2(float(target[0]), float(target[1]))
+		force["strength"] = maxi(0, int(saved.get("strength", force.get("strength", 0))))
+		force["destroyed"] = bool(saved.get("destroyed", false))
+		force["moving"] = bool(saved.get("moving", false)) and not bool(force["destroyed"])
+		var mission := str(saved.get("mission", "reserve"))
+		force["mission"] = mission if mission in ["reserve", "patrol"] else "reserve"
+
+
+func _find_saved_force(force_type: String, force_id: String) -> bool:
+	if force_id.is_empty():
+		return false
+	for force in _get_force_list(force_type):
+		if str(force.get("id", "")) == force_id:
+			return not bool(force.get("destroyed", false))
+	return false
+
+
 func _get_force_list(force_type: String) -> Array:
     if force_type == "air":
         return air_wings
