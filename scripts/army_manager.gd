@@ -133,6 +133,106 @@ func tick(delta: float) -> void:
 		armies_changed.emit(armies, selected_id)
 
 
+
+
+func get_save_state() -> Dictionary:
+    var saved_units: Array = []
+    for unit in armies:
+        if not unit is Dictionary:
+            continue
+        var position: Vector2 = unit.get("position", Vector2.ZERO)
+        var target: Vector2 = unit.get("target", position)
+        var saved_route: Array = []
+        for waypoint in unit.get("route", []):
+            if waypoint is Vector2:
+                saved_route.append([waypoint.x, waypoint.y])
+
+        saved_units.append({
+            "id": str(unit.get("id", "")),
+            "position": [position.x, position.y],
+            "target": [target.x, target.y],
+            "route": saved_route,
+            "strength": int(unit.get("strength", 0)),
+            "initial_strength": float(unit.get("initial_strength", 1.0)),
+            "supply_level": float(unit.get("supply_level", 1.0)),
+            "supply_covered": bool(unit.get("supply_covered", false)),
+            "supply_connected": bool(unit.get("supply_connected", false)),
+            "moving": bool(unit.get("moving", false)),
+            "destroyed": bool(unit.get("destroyed", false))
+        })
+
+    return {
+        "units": saved_units,
+        "selected_id": selected_id
+    }
+
+
+func load_save_state(state: Dictionary) -> bool:
+    var saved_units: Array = state.get("units", [])
+    var saved_by_id: Dictionary = {}
+    for saved_unit in saved_units:
+        if saved_unit is Dictionary:
+            var unit_id := str(saved_unit.get("id", ""))
+            if not unit_id.is_empty():
+                saved_by_id[unit_id] = saved_unit
+
+    for unit in armies:
+        var unit_id := str(unit.get("id", ""))
+        if not saved_by_id.has(unit_id):
+            continue
+
+        var saved: Dictionary = saved_by_id[unit_id]
+        var raw_position: Array = saved.get("position", [])
+        if raw_position.size() >= 2:
+            unit["position"] = Vector2(
+                float(raw_position[0]),
+                float(raw_position[1])
+            )
+
+        var raw_target: Array = saved.get("target", [])
+        if raw_target.size() >= 2:
+            unit["target"] = Vector2(
+                float(raw_target[0]),
+                float(raw_target[1])
+            )
+
+        var restored_route: Array = []
+        for raw_waypoint in saved.get("route", []):
+            if raw_waypoint is Array and raw_waypoint.size() >= 2:
+                restored_route.append(Vector2(
+                    float(raw_waypoint[0]),
+                    float(raw_waypoint[1])
+                ))
+        unit["route"] = restored_route
+
+        unit["strength"] = maxi(0, int(saved.get("strength", unit.get("strength", 0))))
+        unit["initial_strength"] = maxf(
+            float(saved.get("initial_strength", unit.get("initial_strength", 1.0))),
+            1.0
+        )
+        unit["supply_level"] = clampf(float(saved.get("supply_level", 1.0)), 0.0, 1.0)
+        unit["supply_covered"] = bool(saved.get("supply_covered", false))
+        unit["supply_connected"] = bool(saved.get("supply_connected", false))
+        unit["destroyed"] = bool(saved.get("destroyed", false))
+        unit["moving"] = (
+            bool(saved.get("moving", false))
+            and not bool(unit.get("destroyed", false))
+            and not restored_route.is_empty()
+        )
+        # The combat manager restores battle locks from its own validated battle list.
+        unit["in_battle"] = false
+
+    var requested_selection := str(state.get("selected_id", ""))
+    selected_id = ""
+    for unit in armies:
+        if str(unit.get("id", "")) == requested_selection and not bool(unit.get("destroyed", false)):
+            selected_id = requested_selection
+            break
+
+    armies_changed.emit(armies, selected_id)
+    return not saved_units.is_empty()
+
+
 func get_selected_unit() -> Dictionary:
 	for unit in armies:
 		if str(unit.get("id", "")) == selected_id and not bool(unit.get("destroyed", false)):
