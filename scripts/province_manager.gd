@@ -70,6 +70,31 @@ func get_controllers() -> Dictionary:
 	return _controllers.duplicate(true)
 
 
+func get_save_state() -> Dictionary:
+	return {"controllers": _controllers.duplicate(true)}
+
+
+func load_save_state(state: Dictionary) -> bool:
+	var saved_controllers = state.get("controllers", {})
+	if not saved_controllers is Dictionary:
+		return false
+
+	for province_id in _province_by_id.keys():
+		var province: Dictionary = _province_by_id[province_id]
+		var owner_id := str(province.get("country_id", ""))
+		var controller_id := str(saved_controllers.get(province_id, owner_id))
+		if _countries_by_id.has(controller_id):
+			_controllers[province_id] = controller_id
+		else:
+			_controllers[province_id] = owner_id
+
+	_remember_army_provinces()
+	provinces_changed.emit(provinces, get_controllers())
+	return true
+
+
+
+
 func get_province(province_id: String) -> Dictionary:
 	return _province_by_id.get(province_id, {})
 
