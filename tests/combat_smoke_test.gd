@@ -8,6 +8,7 @@ const AIManager = preload("res://scripts/ai_manager.gd")
 const EconomyManager = preload("res://scripts/economy_manager.gd")
 const LogisticsManager = preload("res://scripts/logistics_manager.gd")
 const AirNavalManager = preload("res://scripts/air_naval_manager.gd")
+const DiplomacyManager = preload("res://scripts/diplomacy_manager.gd")
 
 
 func _initialize() -> void:
@@ -508,7 +509,101 @@ func _run_tests() -> void:
     )
     print("Checkpoint: air and naval movement, reserve posture and domain combat checks passed")
 
-    print("Gameplay smoke tests passed: historical map, combat, connected movement, AI, economy, capital logistics, supply effects, air patrol movement, naval movement and domain combat.")
+    print("Checkpoint: air and naval movement, reserve posture and domain combat checks passed")
+
+    var diplomacy_armies: Array = [
+        {
+            "id": "GER-DIPLOMACY-TEST",
+            "country_id": "GER",
+            "name": "German test unit",
+            "type": "infantry",
+            "strength": 10000,
+            "position": Vector2(500.0, 100.0),
+            "moving": false,
+            "destroyed": false,
+            "in_battle": false
+        },
+        {
+            "id": "POL-DIPLOMACY-TEST",
+            "country_id": "POL",
+            "name": "Polish test unit",
+            "type": "infantry",
+            "strength": 10000,
+            "position": Vector2(510.0, 100.0),
+            "moving": false,
+            "destroyed": false,
+            "in_battle": false
+        }
+    ]
+    var diplomacy_combat = CombatManager.new(historical_countries, diplomacy_armies)
+    var diplomacy_manager = DiplomacyManager.new(
+        historical_countries,
+        Callable(diplomacy_combat, "is_at_war"),
+        Callable(diplomacy_combat, "set_country_war_state")
+    )
+    assert(
+        diplomacy_manager.player_country_id == "GER"
+        and diplomacy_manager.get_relation("GER", "POL") == -80,
+        "Diplomacy must load the player country and configured bilateral relations."
+    )
+    assert(
+        diplomacy_manager.is_at_war("GER", "POL"),
+        "The starting Germany-Poland war must be reflected in the diplomacy panel."
+    )
+    assert(
+        not diplomacy_manager.improve_relations("GER", "POL"),
+        "Relations cannot be improved while the two countries are at war."
+    )
+
+    diplomacy_combat.check_for_battles()
+    assert(
+        bool(diplomacy_armies[0].get("in_battle", false))
+        and bool(diplomacy_armies[1].get("in_battle", false)),
+        "The two test armies must be locked in combat before the peace test."
+    )
+    assert(
+        diplomacy_manager.offer_peace("GER", "POL"),
+        "A country at war must be able to accept an immediate peace offer in this prototype."
+    )
+    assert(
+        not diplomacy_combat.is_at_war("GER", "POL")
+        and not bool(diplomacy_armies[0].get("in_battle", true))
+        and not bool(diplomacy_armies[1].get("in_battle", true)),
+        "Peace must update the combat engine and release both armies from their battle lock."
+    )
+    assert(
+        diplomacy_manager.get_relation("GER", "POL") == -65
+        and diplomacy_manager.get_truce_days("GER", "POL") == 30,
+        "Peace must improve relations and establish the configured 30-day truce."
+    )
+    assert(
+        not diplomacy_manager.declare_war("GER", "POL"),
+        "A new war must be blocked while the truce is active."
+    )
+    assert(
+        diplomacy_manager.improve_relations("GER", "POL")
+        and diplomacy_manager.get_relation("POL", "GER") == -55,
+        "Bilateral relations must improve symmetrically during peace."
+    )
+    for day_index in range(30):
+        diplomacy_manager.advance_day(day_index + 1, 10, 1939)
+    assert(
+        diplomacy_manager.get_truce_days("GER", "POL") == 0,
+        "The truce must expire after the configured number of game days."
+    )
+    assert(
+        diplomacy_manager.declare_war("GER", "POL")
+        and diplomacy_combat.is_at_war("GER", "POL"),
+        "A new war must be able to begin after the truce expires."
+    )
+    assert(
+        not diplomacy_manager.declare_war("GER", "GER")
+        and not diplomacy_manager.improve_relations("GER", "UNKNOWN"),
+        "Diplomatic actions must reject self-targets and unknown countries."
+    )
+    print("Checkpoint: bilateral relations, war declaration, peace, battle release and truce expiry checks passed")
+
+    print("Gameplay smoke tests passed: historical map, land combat and movement, AI, economy, logistics, air/naval operations and diplomacy including peace and truces.")
     quit(0)
 
 
