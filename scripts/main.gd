@@ -505,6 +505,10 @@ func _build_bottom_dock(parent: VBoxContainer) -> void:
     reset.pressed.connect(_world_map.reset_view)
     action_row_map.add_child(reset)
 
+    var main_menu_button := _make_button("منوی اصلی", Vector2(78, 32))
+    main_menu_button.pressed.connect(_return_to_main_menu)
+    action_row_map.add_child(main_menu_button)
+
     var status_row := HBoxContainer.new()
     status_row.add_theme_constant_override("separation", 10)
     outer.add_child(status_row)
@@ -1003,6 +1007,15 @@ func _on_country_captured(
 ) -> void:
     _world_map.set_country_controllers(controllers)
     _select_country(country_id)
+
+
+func _return_to_main_menu() -> void:
+    if not _save_manager.save_game(_build_save_state()):
+        _command_label.text = "ذخیرهٔ پیشرفت انجام نشد؛ بازگشت به منو لغو شد."
+        return
+    var error := get_tree().change_scene_to_file("res://scenes/main.tscn")
+    if error != OK:
+        _command_label.text = "بازگشت به منوی اصلی انجام نشد."
 
 
 func _clear_unit_selection() -> void:
