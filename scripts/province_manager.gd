@@ -137,6 +137,107 @@ func get_frontlines() -> Array:
 	return lines
 
 
+func get_network_validation_errors() -> Array[String]:
+	var issues: Array[String] = []
+	for province in provinces:
+		var province_id := str(province.get("id", ""))
+		for neighbor_value in province.get("neighbors", []):
+			var neighbor_id := str(neighbor_value)
+			if neighbor_id == province_id:
+				issues.append("%s links to itself" % province_id)
+				continue
+			if not _province_by_id.has(neighbor_id):
+				issues.append("%s references missing neighbor %s" % [province_id, neighbor_id])
+				continue
+			var neighbor: Dictionary = get_province(neighbor_id)
+			var reverse_neighbors: Array = neighbor.get("neighbors", [])
+			if not reverse_neighbors.has(province_id):
+				issues.append("%s -> %s is not reciprocal" % [province_id, neighbor_id])
+	return issues
+
+
+func get_movement_route(
+	start_position: Vector2,
+	destination: Vector2,
+	moving_country_id: String
+) -> Array:
+	var start_province := get_province_at(start_position)
+	var destination_province := get_province_at(destination)
+	if start_province.is_empty() or destination_province.is_empty():
+		return []
+
+	var start_id := str(start_province.get("id", ""))
+	var destination_id := str(destination_province.get("id", ""))
+	if start_id.is_empty() or destination_id.is_empty():
+		return []
+	if start_id == destination_id:
+		return [destination]
+
+	var frontier: Array[String] = [start_id]
+	var came_from: Dictionary = {start_id: ""}
+	var found_destination := false
+
+	while not frontier.is_empty() and not found_destination:
+		var current_id: String = frontier.pop_front()
+		var current_province: Dictionary = get_province(current_id)
+		for neighbor_value in current_province.get("neighbors", []):
+			var neighbor_id := str(neighbor_value)
+			if came_from.has(neighbor_id):
+				continue
+			if not _can_enter_province(neighbor_id, moving_country_id):
+				continue
+
+			came_from[neighbor_id] = current_id
+			if neighbor_id == destination_id:
+				found_destination = true
+				break
+			frontier.append(neighbor_id)
+
+	if not came_from.has(destination_id):
+		return []
+
+	var path_ids: Array[String] = []
+	var cursor := destination_id
+	while cursor != start_id:
+		path_ids.push_front(cursor)
+		cursor = str(came_from.get(cursor, ""))
+		if cursor.is_empty():
+			return []
+
+	var route: Array = []
+	for province_id in path_ids:
+		var province: Dictionary = get_province(province_id)
+		route.append(province.get("center", destination))
+
+	if route.is_empty():
+		route.append(destination)
+	else:
+		var last_waypoint: Vector2 = route[route.size() - 1]
+		if last_waypoint.distance_to(destination) > 0.5:
+			route.append(destination)
+		else:
+			route[route.size() - 1] = destination
+	return route
+
+
+func _can_enter_province(province_id: String, moving_country_id: String) -> bool:
+	var province: Dictionary = get_province(province_id)
+	if province.is_empty():
+		return false
+
+	var owner_id := str(province.get("country_id", ""))
+	var controller_id := get_controller(province_id)
+	if controller_id == moving_country_id:
+		return true
+	if not _war_checker.is_valid():
+		return false
+
+	return bool(
+		_war_checker.call(moving_country_id, owner_id)
+		or _war_checker.call(moving_country_id, controller_id)
+	)
+
+
 func _remember_army_provinces() -> void:
 	_unit_province_by_id.clear()
 	for unit in _armies:

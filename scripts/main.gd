@@ -12,7 +12,7 @@ const MONTH_NAMES: Array[String] = [
     "ژوئیه", "اوت", "سپتامبر", "اکتبر", "نوامبر", "دسامبر"
 ]
 
-const VERSION_TEXT := "۰.۷.۰"
+const VERSION_TEXT := "۰.۸.۰"
 
 var _countries: Array = []
 var _country_by_id: Dictionary = {}
@@ -47,11 +47,15 @@ func _ready() -> void:
     _clock = GameClock.new()
     _army_manager = ArmyManager.new()
     _combat_manager = CombatManager.new(_countries, _army_manager.armies)
-    _ai_manager = AIManager.new(_army_manager.armies, Callable(_combat_manager, "is_at_war"))
     _province_manager = ProvinceManager.new(
         _countries,
         _army_manager.armies,
         Callable(_combat_manager, "is_at_war")
+    )
+    _ai_manager = AIManager.new(
+        _army_manager.armies,
+        Callable(_combat_manager, "is_at_war"),
+        Callable(_province_manager, "get_movement_route")
     )
 
     _province_manager.provinces_changed.connect(_on_provinces_changed)
@@ -446,10 +450,21 @@ func _on_map_tapped(map_position: Vector2) -> void:
         clampf(map_position.x, 0.0, 1000.0),
         clampf(map_position.y, 0.0, 500.0)
     )
-    if not _army_manager.issue_move(destination):
+    if selected_unit.is_empty():
+        _command_label.text = "یگان انتخاب‌شده در دسترس نیست."
+        return
+
+    var route: Array = _province_manager.get_movement_route(
+        selected_unit.get("position", Vector2.ZERO),
+        destination,
+        str(selected_unit.get("country_id", ""))
+    )
+    if route.is_empty():
+        _command_label.text = "مسیر زمینی متصل پیدا نشد؛ مقصد را داخل یکی از مناطق عملیاتی انتخاب کنید."
+    elif not _army_manager.issue_move(destination, route):
         _command_label.text = "مقصد به موقعیت فعلی یگان بیش از حد نزدیک است."
     else:
-        _command_label.text = "فرمان حرکت صادر شد؛ یگان به سمت مقصد حرکت می‌کند."
+        _command_label.text = "مسیر حرکت از مناطق متصل جبهه تعیین شد."
 
 
 func _on_armies_changed(armies: Array, selected_id: String) -> void:
@@ -487,7 +502,7 @@ func _update_army_panel() -> void:
     if bool(unit.get("in_battle", false)):
         _command_label.text = "یگان درگیر نبرد است؛ نتیجه با گذر روزهای بازی مشخص می‌شود."
     elif bool(unit.get("moving", false)):
-        _command_label.text = "یگان در مسیر مستقیم به مقصد تعیین‌شده حرکت می‌کند."
+        _command_label.text = "یگان در مسیر مناطق عملیاتی به سمت مقصد حرکت می‌کند."
 
 
 func _on_province_selected(province_id: String) -> void:

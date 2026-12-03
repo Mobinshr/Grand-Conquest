@@ -40,13 +40,15 @@ jobs:
 
           # Run the real project headlessly. This imports resources and executes
           # the main loop and main scene without starting the Godot editor GUI.
-          godot --headless --path . --quit-after 10 2>&1 | tee /tmp/godot-launch.log
+          timeout 90s godot --headless --path . --quit-after 10 2>&1 | tee /tmp/godot-launch.log
           if grep -Eq "SCRIPT ERROR:|Parse Error:|Compile Error:|ERROR: Failed to load script" /tmp/godot-launch.log; then
             echo "Godot launch reported script errors."
             exit 1
           fi
 
-          godot --headless --path . --script res://tests/combat_smoke_test.gd 2>&1 | tee /tmp/godot-gameplay-tests.log
+          # Bound the standalone test tree as well: a failed assertion must not
+          # leave a headless SceneTree running forever without reaching quit(0).
+          timeout 90s godot --headless --path . --script res://tests/combat_smoke_test.gd --quit-after 600 2>&1 | tee /tmp/godot-gameplay-tests.log
           if grep -Eq "SCRIPT ERROR:|Parse Error:|Compile Error:|ERROR: Failed to load script" /tmp/godot-gameplay-tests.log; then
             echo "Gameplay test reported script errors."
             exit 1

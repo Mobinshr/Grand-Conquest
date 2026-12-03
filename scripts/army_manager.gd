@@ -33,6 +33,7 @@ func _load_armies() -> void:
 
 		unit["position"] = Vector2(float(coordinates[0]), float(coordinates[1]))
 		unit["target"] = Vector2.ZERO
+		unit["route"] = []
 		unit["moving"] = false
 		unit["in_battle"] = false
 		unit["destroyed"] = false
@@ -57,7 +58,7 @@ func clear_selection() -> void:
 	armies_changed.emit(armies, selected_id)
 
 
-func issue_move(destination: Vector2) -> bool:
+func issue_move(destination: Vector2, route_points: Array = []) -> bool:
 	for unit in armies:
 		if str(unit.get("id", "")) != selected_id:
 			continue
@@ -67,6 +68,10 @@ func issue_move(destination: Vector2) -> bool:
 		var current: Vector2 = unit.get("position", Vector2.ZERO)
 		if current.distance_to(destination) < 2.0:
 			return false
+		var movement_route: Array = route_points.duplicate()
+		if movement_route.is_empty():
+			movement_route.append(destination)
+		unit["route"] = movement_route
 		unit["target"] = destination
 		unit["moving"] = true
 		armies_changed.emit(armies, selected_id)
@@ -84,15 +89,31 @@ func tick(delta: float) -> void:
 			continue
 
 		var current: Vector2 = unit.get("position", Vector2.ZERO)
-		var target: Vector2 = unit.get("target", Vector2.ZERO)
-		var step := maxf(float(unit.get("speed", 17.0)), 1.0) * maxf(delta, 0.0)
+		var route: Array = unit.get("route", [])
+		var remaining_step := maxf(float(unit.get("speed", 17.0)), 1.0) * maxf(delta, 0.0)
 
-		if current.distance_to(target) <= step:
-			unit["position"] = target
-			unit["moving"] = false
-		else:
-			unit["position"] = current.move_toward(target, step)
+		while remaining_step > 0.001 and not route.is_empty():
+			var waypoint = route[0]
+			if not waypoint is Vector2:
+				route.pop_front()
+				continue
 
+			var distance := current.distance_to(waypoint)
+			if distance <= 0.001:
+				route.pop_front()
+			elif distance <= remaining_step:
+				current = waypoint
+				remaining_step -= distance
+				route.pop_front()
+			else:
+				current = current.move_toward(waypoint, remaining_step)
+				remaining_step = 0.0
+
+		unit["position"] = current
+		unit["route"] = route
+		unit["moving"] = not route.is_empty()
+		if route.is_empty():
+			unit["target"] = current
 		changed = true
 
 	if changed:

@@ -6,6 +6,7 @@ const DEFAULT_ENGAGEMENT_RANGE := 18.0
 
 var _armies: Array = []
 var _war_checker: Callable
+var _route_provider: Callable
 var _player_country_id: String = DEFAULT_PLAYER_COUNTRY_ID
 var _controlled_country_ids: Dictionary = {}
 var _think_interval_days: int = DEFAULT_THINK_INTERVAL_DAYS
@@ -13,9 +14,10 @@ var _engagement_range: float = DEFAULT_ENGAGEMENT_RANGE
 var _day_counter: int = 0
 
 
-func _init(armies: Array, war_checker: Callable) -> void:
+func _init(armies: Array, war_checker: Callable, route_provider: Callable) -> void:
     _armies = armies
     _war_checker = war_checker
+    _route_provider = route_provider
     _load_settings()
 
 
@@ -87,6 +89,17 @@ func issue_orders() -> int:
         if current_position.distance_to(enemy_position) <= _engagement_range:
             continue
 
+        if not _route_provider.is_valid():
+            continue
+        var movement_route: Array = _route_provider.call(
+            current_position,
+            enemy_position,
+            country_id
+        )
+        if movement_route.is_empty():
+            continue
+
+        unit["route"] = movement_route.duplicate()
         unit["target"] = enemy_position
         unit["moving"] = true
         issued_orders += 1

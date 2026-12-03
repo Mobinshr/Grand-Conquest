@@ -354,8 +354,21 @@ func _draw_armies() -> void:
         var country_color := _country_color(str(unit.get("country_id", "")))
 
         if bool(unit.get("moving", false)):
-            var target: Vector2 = unit.get("target", position)
-            draw_line(point, _map_to_screen(target), Color("#f0d18a", 0.82), 2.0, true)
+            var route: Array = unit.get("route", [])
+            var previous_point := position
+            for waypoint in route:
+                if not waypoint is Vector2:
+                    continue
+                draw_line(
+                    _map_to_screen(previous_point),
+                    _map_to_screen(waypoint),
+                    Color("#f0d18a", 0.82),
+                    2.0,
+                    true
+                )
+                previous_point = waypoint
+
+            var target: Vector2 = unit.get("target", previous_point)
             draw_circle(_map_to_screen(target), 7.0, Color(0.94, 0.79, 0.48, 0.18))
             draw_arc(_map_to_screen(target), 7.0, 0.0, TAU, 24, Color("#f0d18a"), 1.4, true)
 
