@@ -668,9 +668,8 @@ func _update_special_force_panel() -> void:
     _army_supply_row.visible = false
 
 func _on_air_naval_event(message: String) -> void:
-    if not bool(_game_settings.get_value("battle_notifications", true)):
-        return
-    _battle_log_label.text = message
+    if bool(_game_settings.get_value("battle_notifications", true)):
+        _battle_log_label.text = message
 
 
 func _on_map_tapped(map_position: Vector2) -> void:
@@ -880,9 +879,8 @@ func _on_diplomacy_changed(country_a: String, country_b: String, summary: String
 
 
 func _on_diplomacy_event(message: String) -> void:
-    if not bool(_game_settings.get_value("battle_notifications", true)):
-        return
-    _battle_log_label.text = message
+    if bool(_game_settings.get_value("battle_notifications", true)):
+        _battle_log_label.text = message
     _on_provinces_changed(
         _province_manager.provinces,
         _province_manager.get_controllers()
@@ -1010,10 +1008,9 @@ func _on_province_captured(
 
 
 func _on_combat_event(message: String) -> void:
-    if not bool(_game_settings.get_value("battle_notifications", true)):
-        return
-    _battle_log_label.text = message
     _on_armies_changed(_army_manager.armies, _army_manager.selected_id)
+    if bool(_game_settings.get_value("battle_notifications", true)):
+        _battle_log_label.text = message
 
 
 func _on_country_captured(
