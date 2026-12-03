@@ -89,8 +89,6 @@ jobs:
           rm -rf addons/sentry
           cp -R "$RUNNER_TEMP/sentry-godot/addons/sentry" addons/sentry
 
-      - name: Install Godot Android Gradle build template
-        run: godot --headless --path . --install-android-build-template
 
       - name: Inject optional Sentry DSN into build settings
         shell: bash
@@ -210,14 +208,21 @@ jobs:
           godot --headless --path . --quit-after 10
           godot --headless --path . --script res://tests/combat_smoke_test.gd
 
-      - name: Export Android APK
+      - name: Install Gradle template and export Android APK
         shell: bash
         env:
           APK_NAME: ${{ steps.app_version.outputs.apk_name }}
         run: |
+          set -euo pipefail
           mkdir -p build
-          godot --headless --path . --export-debug "Android" "build/$APK_NAME"
+          # Godot documents --install-android-build-template as an export option;
+          # keep it in the same invocation as --export-debug to avoid a standalone
+          # headless editor process hanging before the export begins.
+          timeout --signal=TERM --kill-after=30s 600s \
+            godot --headless --path . --verbose --install-android-build-template \
+              --export-debug "Android" "build/$APK_NAME"
           test -s "build/$APK_NAME"
+          test -d android/build
 
       - name: Sign APK with permanent Mobin Apps key (V1 + V2 + V3)
         shell: bash
