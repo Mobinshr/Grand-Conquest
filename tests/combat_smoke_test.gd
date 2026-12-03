@@ -59,6 +59,7 @@ func _run_tests() -> void:
         Callable(combat_manager, "is_at_war")
     )
     assert(province_manager.provinces.size() >= 7, "The central European theatre must contain at least seven operational areas.")
+    print("Checkpoint: validate operational-area graph")
     assert(
         province_manager.get_network_validation_errors().is_empty(),
         "Every operational-area link must reference an existing area and be reciprocal."
@@ -86,6 +87,7 @@ func _run_tests() -> void:
         ).is_empty(),
         "A land army must not receive a route to a point outside the operational-area network."
     )
+    print("Checkpoint: route graph and endpoint checks passed")
     assert(province_manager.get_frontlines().size() >= 2, "Germany and Poland must have a visible frontline.")
     assert(combat_manager.is_at_war("GER", "POL"), "Germany and Poland must be at war on 1 September 1939.")
 
@@ -147,6 +149,7 @@ func _run_tests() -> void:
     province_manager_test.check_captures()
     assert(province_manager_test.is_capital_captured("POL"), "Entering the Warsaw operational area after all defenders are gone should capture the capital area.")
 
+    print("Checkpoint: combat and province capture checks passed")
     var ai_test_armies: Array = [
         {
             "id": "PLAYER-GER-1",
@@ -206,6 +209,7 @@ func _run_tests() -> void:
         "AI movement must use the same connected operational-area route system as player orders."
     )
 
+    print("Checkpoint: country AI route checks passed")
     var movement_manager = ArmyManager.new()
     var movement_unit := _find_unit(movement_manager.armies, "GER-INF-1")
     assert(not movement_unit.is_empty(), "A German infantry unit must be available for route movement tests.")
