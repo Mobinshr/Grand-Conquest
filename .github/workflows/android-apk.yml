@@ -250,7 +250,7 @@ jobs:
           set -euo pipefail
           APK="build/$APK_NAME"
           test -s "$APK"
-          VERIFY_OUTPUT="$("$ANDROID_HOME/build-tools/35.0.1/apksigner" verify --verbose --print-certs --min-sdk-version 26 "$APK" 2>&1)"
+          VERIFY_OUTPUT="$("$ANDROID_HOME/build-tools/35.0.1/apksigner" verify --verbose --print-certs --min-sdk-version 23 "$APK" 2>&1)"
           echo "$VERIFY_OUTPUT"
           grep -F "Verified using v1 scheme (JAR signing): true" <<< "$VERIFY_OUTPUT"
           grep -F "Verified using v2 scheme (APK Signature Scheme v2): true" <<< "$VERIFY_OUTPUT"
