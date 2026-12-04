@@ -229,7 +229,7 @@ jobs:
             --ks-key-alias "$ANDROID_KEY_ALIAS" \
             --ks-pass env:ANDROID_KEYSTORE_PASSWORD \
             --key-pass env:ANDROID_KEY_PASSWORD \
-            --min-sdk-version 23 \
+            --min-sdk-version 26 \
             --v1-signing-enabled true \
             --v2-signing-enabled true \
             --v3-signing-enabled true \
@@ -247,7 +247,7 @@ jobs:
           set -euo pipefail
           APK="build/$APK_NAME"
           test -s "$APK"
-          VERIFY_OUTPUT="$("$ANDROID_HOME/build-tools/35.0.1/apksigner" verify --verbose --print-certs --min-sdk-version 23 "$APK" 2>&1)"
+          VERIFY_OUTPUT="$("$ANDROID_HOME/build-tools/35.0.1/apksigner" verify --verbose --print-certs --min-sdk-version 26 "$APK" 2>&1)"
           echo "$VERIFY_OUTPUT"
           grep -F "Verified using v1 scheme (JAR signing): true" <<< "$VERIFY_OUTPUT"
           grep -F "Verified using v2 scheme (APK Signature Scheme v2): true" <<< "$VERIFY_OUTPUT"
@@ -294,6 +294,7 @@ jobs:
             Version code: ${{ steps.app_version.outputs.code }}
             Release tag: ${{ steps.app_version.outputs.tag }}
             APK file: ${{ steps.app_version.outputs.apk_name }}
+            Minimum Android: 8.0 (API 26)
             Package: com.mobinshr.grandconquest
 
             This APK is signed with the permanent Mobin Apps release certificate (V1/V2/V3). Province borders and unit data are schematic gameplay placeholders, not a historically verified 1939 map.
