@@ -11,6 +11,7 @@ var _request: HTTPRequest
 var _download_timer: Timer
 var _current_version := ""
 var _latest_version := ""
+var _latest_release_notes := ""
 var _download_url := ""
 var _download_id := -1
 var _request_in_flight := false
@@ -71,6 +72,10 @@ func has_available_update() -> bool:
 
 func get_latest_version() -> String:
     return _latest_version
+
+
+func get_latest_release_notes() -> String:
+    return _latest_release_notes
 
 
 func download_or_install_update() -> void:
@@ -145,6 +150,23 @@ func _resume_install_after_permission() -> void:
         _permission_timer.stop()
         _awaiting_install_permission = false
         _open_package_installer()
+
+
+static func extract_release_notes(body: String) -> String:
+    var changes: Array[String] = []
+    for raw_line in body.split("\\n"):
+        var line := str(raw_line).strip_edges()
+        if line.is_empty() or line.begins_with("#"):
+            continue
+        var normalized := line.trim_prefix("- ").trim_prefix("* ").replace("**", "").strip_edges()
+        if normalized.is_empty():
+            continue
+        if normalized.begins_with("App version:") or normalized.begins_with("Version code:") or normalized.begins_with("Package:") or normalized.begins_with("Minimum Android:") or normalized.begins_with("Release tag:") or normalized.begins_with("APK file:") or normalized.begins_with("Commit:"):
+            continue
+        changes.append(line)
+    if changes.is_empty():
+        return "بهبودهای این نسخه"
+    return "\\n".join(changes)
 
 
 static func is_version_newer(candidate: String, current: String) -> bool:
@@ -231,14 +253,15 @@ func _on_release_request_completed(
         return
 
     _latest_version = release_version
+    _latest_release_notes = extract_release_notes(str(parsed.get("body", "")))
     _download_url = apk_url
     if is_version_newer(_latest_version, _current_version):
         _set_download_state("available")
-        status_changed.emit("نسخهٔ %s آماده است؛ می‌توانید دریافت و نصب کنید." % _latest_version)
+        status_changed.emit("نسخهٔ جدید آمادهٔ دریافت است.")
         update_available.emit(_latest_version)
     else:
         _set_download_state("up_to_date")
-        status_changed.emit("بازی به‌روز است؛ نسخهٔ نصب‌شده %s است." % _current_version)
+        status_changed.emit("بازی به‌روز است.")
 
 
 func _start_android_download() -> void:
