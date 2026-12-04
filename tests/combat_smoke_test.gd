@@ -52,7 +52,7 @@ func _run_tests() -> void:
 
     assert(
         AppUpdater.extract_release_notes(
-            "- پنل به‌روزرسانی ساده‌تر شد.\\nApp version: 1.1.1\\nVersion code: 24\\nPackage: com.mobinshr.grandconquest"
+            "- پنل به‌روزرسانی ساده‌تر شد.\nApp version: 1.1.1\nVersion code: 24\nPackage: com.mobinshr.grandconquest"
         ) == "- پنل به‌روزرسانی ساده‌تر شد.",
         "The updater must show only changelog text and hide release metadata."
     )
