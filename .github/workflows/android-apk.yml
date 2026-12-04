@@ -171,9 +171,10 @@ jobs:
         with:
           path: |
             android/build
+            android/.build_version
             ~/.gradle/caches
             ~/.gradle/wrapper
-          key: grand-conquest-android-godot-4.7-${{ runner.os }}-arm64-v1
+          key: grand-conquest-android-godot-4.7-${{ runner.os }}-arm64-v2
           restore-keys: |
             grand-conquest-android-godot-4.7-${{ runner.os }}-
 
@@ -201,8 +202,8 @@ jobs:
           PY
           # Godot documents --install-android-build-template as part of the
           # export invocation. Bound it to prevent a stalled editor process.
-          if [[ ! -f android/build/build.gradle && ! -f android/build/build.gradle.kts ]]; then
-            echo "Android Gradle template cache miss; installing template."
+          if [[ ! -f android/.build_version || ( ! -f android/build/build.gradle && ! -f android/build/build.gradle.kts ) ]]; then
+            echo "Android Gradle template or version metadata missing; installing a complete template."
             timeout --signal=TERM --kill-after=30s 600s \
               godot --headless --path . --verbose --install-android-build-template \
                 --export-release "Android" "build/$APK_NAME"
@@ -214,6 +215,8 @@ jobs:
           fi
           test -s "build/$APK_NAME"
           test -d android/build
+          test -s android/.build_version
+          echo "Android Gradle template metadata: $(cat android/.build_version)"
 
       - name: Sign APK with permanent Mobin Apps key (V1 + V2 + V3)
         shell: bash
