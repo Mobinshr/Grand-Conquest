@@ -291,7 +291,13 @@ jobs:
           prerelease: false
           make_latest: true
           fail_on_unmatched_files: true
-          body: |\n            - ساده‌سازی پنل به‌روزرسانی داخلی؛ نمایش فقط فهرست تغییرات نسخه.\n            - App version: ${{ steps.app_version.outputs.name }}\n            - Version code: ${{ steps.app_version.outputs.code }}\n            - Package: com.mobinshr.grandconquest\n            - Minimum Android: 8.0 (API 26)\n          files: build/${{ steps.app_version.outputs.apk_name }}
+          body: |
+            - ساده‌سازی پنل به‌روزرسانی داخلی؛ نمایش فقط فهرست تغییرات نسخه.
+            - App version: ${{ steps.app_version.outputs.name }}
+            - Version code: ${{ steps.app_version.outputs.code }}
+            - Package: com.mobinshr.grandconquest
+            - Minimum Android: 8.0 (API 26)
+          files: build/${{ steps.app_version.outputs.apk_name }}
           overwrite_files: true
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
