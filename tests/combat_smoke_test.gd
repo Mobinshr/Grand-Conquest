@@ -50,6 +50,13 @@ func _run_tests() -> void:
     assert(not AppUpdater.is_version_newer("1.0", "1.0.5"), "The updater must reject incomplete version strings.")
     assert(not AppUpdater.is_version_newer("1.x.5", "1.0.4"), "The updater must reject malformed version strings.")
 
+    assert(
+        AppUpdater.extract_release_notes(
+            "- پنل به‌روزرسانی ساده‌تر شد.\\nApp version: 1.1.1\\nVersion code: 24\\nPackage: com.mobinshr.grandconquest"
+        ) == "- پنل به‌روزرسانی ساده‌تر شد.",
+        "The updater must show only changelog text and hide release metadata."
+    )
+
     var updater_runtime_test = AppUpdater.new()
     root.add_child(updater_runtime_test)
     updater_runtime_test._current_version = "1.0.6"
