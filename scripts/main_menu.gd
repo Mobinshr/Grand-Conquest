@@ -4,8 +4,8 @@ const SaveManager = preload("res://scripts/save_manager.gd")
 const GameSettings = preload("res://scripts/game_settings.gd")
 const AppUpdater = preload("res://scripts/app_updater.gd")
 const GAME_SCENE: PackedScene = preload("res://scenes/game.tscn")
-const VERSION_TEXT := "۱.۱.۰"
-const VERSION_CODE := 23
+const VERSION_TEXT := "۱.۱.۱"
+const VERSION_CODE := 24
 
 const SPEED_OPTIONS: Array[Dictionary] = [
     {"label": "توقف پس از ورود", "speed": 0},
@@ -23,6 +23,7 @@ var _footer_label: Label
 var _setting_pickers: Dictionary = {}
 var _setting_checkboxes: Dictionary = {}
 var _update_status_label: Label
+var _update_changes_label: Label
 var _check_update_button: Button
 var _install_update_button: Button
 var _update_status_message := "برای بررسی نسخهٔ جدید به اینترنت متصل شوید."
@@ -306,17 +307,15 @@ func _add_update_panel() -> void:
     box.add_theme_constant_override("separation", 6)
     panel.add_child(box)
 
-    var title := _make_label("به‌روزرسانی داخلی", 13, Color("#f0d7a4"))
+    var title := _make_label("تغییرات نسخهٔ جدید", 13, Color("#f0d7a4"))
     title.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
     box.add_child(title)
 
-    var version_label := _make_label(
-        "نسخهٔ فعلی: %s  •  کد نسخه: %s" % [VERSION_TEXT, _to_persian_digits(str(VERSION_CODE))],
-        10,
-        Color("#d7e1e8")
-    )
-    version_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-    box.add_child(version_label)
+    _update_changes_label = _make_label("", 10, Color("#d7e1e8"))
+    _update_changes_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+    _update_changes_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+    _update_changes_label.visible = false
+    box.add_child(_update_changes_label)
 
     _update_status_label = _make_label(_update_status_message, 9, Color("#9eb3c3"))
     _update_status_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -362,6 +361,9 @@ func _on_update_status_changed(message: String) -> void:
     _update_status_message = message
     if is_instance_valid(_update_status_label):
         _update_status_label.text = message
+        _update_status_label.visible = not (
+            _update_action_state == "available" and _updater.has_available_update()
+        )
     if is_instance_valid(_check_update_button):
         _check_update_button.disabled = _update_action_state == "checking"
     _refresh_update_action_button()
@@ -406,6 +408,11 @@ func _refresh_update_action_button() -> void:
             _install_update_button.disabled = not has_update
 
 func _on_update_available(_version: String) -> void:
+    if is_instance_valid(_update_changes_label):
+        _update_changes_label.text = _updater.get_latest_release_notes()
+        _update_changes_label.visible = not _update_changes_label.text.strip_edges().is_empty()
+    if is_instance_valid(_update_status_label):
+        _update_status_label.visible = false
     if is_instance_valid(_install_update_button):
         _install_update_button.disabled = false
 
