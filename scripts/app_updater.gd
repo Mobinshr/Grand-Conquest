@@ -154,7 +154,7 @@ func _resume_install_after_permission() -> void:
 
 static func extract_release_notes(body: String) -> String:
     var changes: Array[String] = []
-    for raw_line in body.split("\\n"):
+    for raw_line in body.split("\n"):
         var line := str(raw_line).strip_edges()
         if line.is_empty() or line.begins_with("#"):
             continue
@@ -166,7 +166,7 @@ static func extract_release_notes(body: String) -> String:
         changes.append(line)
     if changes.is_empty():
         return "بهبودهای این نسخه"
-    return "\\n".join(changes)
+    return "\n".join(changes)
 
 
 static func is_version_newer(candidate: String, current: String) -> bool:
