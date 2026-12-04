@@ -232,7 +232,7 @@ jobs:
             --ks-key-alias "$ANDROID_KEY_ALIAS" \
             --ks-pass env:ANDROID_KEYSTORE_PASSWORD \
             --key-pass env:ANDROID_KEY_PASSWORD \
-            --min-sdk-version 26 \
+            --min-sdk-version 23 \
             --v1-signing-enabled true \
             --v2-signing-enabled true \
             --v3-signing-enabled true \
@@ -260,6 +260,7 @@ jobs:
           test -n "$KEY_SHA1"
           test "$APK_SHA1" = "$KEY_SHA1"
           "$ANDROID_HOME/build-tools/35.0.1/aapt" dump badging "$APK" | grep -F "package: name='com.mobinshr.grandconquest' versionCode='$EXPECTED_VERSION_CODE' versionName='$EXPECTED_VERSION_NAME'"
+          "$ANDROID_HOME/build-tools/35.0.1/aapt" dump badging "$APK" | grep -F "sdkVersion:'26'"
 
       - name: Upload APK workflow artifact
         uses: actions/upload-artifact@v4
