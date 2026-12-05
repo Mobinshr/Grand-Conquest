@@ -43,6 +43,35 @@ func _run_tests() -> void:
     )
     map_options_test.free()
 
+    var map_cache_test = WorldMap.new()
+    map_cache_test.size = Vector2(1000.0, 500.0)
+    map_cache_test.set_countries([{
+        "id": "TST",
+        "color": "#71869a",
+        "polygons": [{
+            "outer": [[100, 100], [300, 100], [200, 250]],
+            "holes": []
+        }]
+    }])
+    map_cache_test._ensure_render_geometry_cache()
+    assert(
+        map_cache_test._geometry_cache_rebuild_count == 1
+        and map_cache_test._cached_country_geometry.size() == 1,
+        "Country screen geometry must be prepared on the first render-cache build."
+    )
+    map_cache_test._ensure_render_geometry_cache()
+    assert(
+        map_cache_test._geometry_cache_rebuild_count == 1,
+        "Repeated redraws at the same camera transform must reuse cached geometry."
+    )
+    map_cache_test.zoom_by(1.2)
+    map_cache_test._ensure_render_geometry_cache()
+    assert(
+        map_cache_test._geometry_cache_rebuild_count == 2,
+        "Changing zoom must invalidate and rebuild screen-space geometry."
+    )
+    map_cache_test.free()
+
     assert(AppUpdater.is_version_newer("1.0.5", "1.0.4"), "The updater must detect a newer semantic version.")
     assert(AppUpdater.is_version_newer("1.1.0", "1.0.9"), "The updater must compare numeric version segments.")
     assert(not AppUpdater.is_version_newer("1.0.4", "1.0.5"), "The updater must reject older releases.")
