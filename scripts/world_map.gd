@@ -38,6 +38,17 @@ var _camera_offset := Vector2.ZERO
 var _dragging: bool = false
 var _drag_distance: float = 0.0
 
+# Screen-space geometry is stable until the camera, viewport or source data changes.
+# Reusing it avoids transforming every historical polygon on each moving-unit redraw.
+var _geometry_cache_revision: int = 0
+var _geometry_cache_built_revision: int = -1
+var _geometry_cache_size := Vector2.ZERO
+var _geometry_cache_zoom: float = -1.0
+var _geometry_cache_camera_offset := Vector2.ZERO
+var _geometry_cache_rebuild_count: int = 0
+var _cached_country_geometry: Array = []
+var _cached_province_geometry: Array = []
+
 
 func _ready() -> void:
     mouse_filter = Control.MOUSE_FILTER_STOP
@@ -99,6 +110,7 @@ func set_countries(value: Array) -> void:
             "polygons": prepared_polygons
         })
 
+    _invalidate_render_geometry_cache()
     queue_redraw()
 
 func set_country_controllers(value: Dictionary) -> void:
@@ -110,6 +122,7 @@ func set_provinces(value: Array, controllers: Dictionary, frontlines: Array) -> 
     _provinces = value
     _province_controllers = controllers.duplicate(true)
     _frontlines = frontlines
+    _invalidate_render_geometry_cache()
     queue_redraw()
 
 
@@ -168,6 +181,7 @@ func _draw() -> void:
     if size.x <= 1.0 or size.y <= 1.0:
         return
 
+    _ensure_render_geometry_cache()
     _draw_ocean_atmosphere()
     _draw_graticule()
     _draw_ocean_currents()
@@ -183,6 +197,96 @@ func _draw() -> void:
         _draw_air_naval_forces()
     _draw_cartography_hud()
 
+
+
+func _invalidate_render_geometry_cache() -> void:
+    _geometry_cache_revision += 1
+
+
+func _ensure_render_geometry_cache() -> void:
+    var cache_is_current := (
+        _geometry_cache_built_revision == _geometry_cache_revision
+        and _geometry_cache_size == size
+        and is_equal_approx(_geometry_cache_zoom, _zoom)
+        and _geometry_cache_camera_offset.is_equal_approx(_camera_offset)
+    )
+    if cache_is_current:
+        return
+
+    _cached_country_geometry.clear()
+    _cached_province_geometry.clear()
+    var visible_map_rect := _get_visible_map_rect()
+
+    # Pre-transform only the country polygons that intersect the current view.
+    # The same screen-space arrays are reused by both fill and border passes.
+    for shape in _prepared_country_shapes:
+        var cached_shape := {
+            "id": str(shape.get("id", "")),
+            "polygons": []
+        }
+        for polygon_data in shape.get("polygons", []):
+            var outer: PackedVector2Array = polygon_data.get("outer", PackedVector2Array())
+            var bounds: Rect2 = polygon_data.get("bounds", Rect2())
+            if outer.size() < 3:
+                continue
+
+            for wrap_offset in WRAP_OFFSETS:
+                if not _polygon_is_visible(bounds, wrap_offset, visible_map_rect):
+                    continue
+
+                var screen_outer := _to_screen_polygon(_offset_polygon(outer, wrap_offset))
+                var closed_outer := screen_outer.duplicate()
+                closed_outer.append(screen_outer[0])
+                var screen_holes: Array = []
+                for hole_data in polygon_data.get("holes", []):
+                    var hole_bounds: Rect2 = hole_data.get("bounds", Rect2())
+                    if not _polygon_is_visible(hole_bounds, wrap_offset, visible_map_rect):
+                        continue
+                    var hole: PackedVector2Array = hole_data.get("points", PackedVector2Array())
+                    screen_holes.append(
+                        _to_screen_polygon(_offset_polygon(hole, wrap_offset))
+                    )
+
+                cached_shape["polygons"].append({
+                    "outer": screen_outer,
+                    "closed_outer": closed_outer,
+                    "holes": screen_holes
+                })
+
+        _cached_country_geometry.append(cached_shape)
+
+    # Province geometry is also converted once per camera transform. Ownership,
+    # selection and label styling remain dynamic and are read during each draw.
+    for province in _provinces:
+        if not province is Dictionary:
+            continue
+        var polygon: PackedVector2Array = province.get(
+            "polygon_points",
+            PackedVector2Array()
+        )
+        if polygon.is_empty():
+            polygon = _polygon_from_data(province.get("polygon", []))
+        if polygon.size() < 3:
+            continue
+
+        var screen_polygon := _to_screen_polygon(polygon)
+        var closed_polygon := screen_polygon.duplicate()
+        closed_polygon.append(screen_polygon[0])
+        var center: Vector2 = province.get("center", Vector2.ZERO)
+        _cached_province_geometry.append({
+            "id": str(province.get("id", "")),
+            "owner_id": str(province.get("country_id", "")),
+            "polygon": screen_polygon,
+            "closed_polygon": closed_polygon,
+            "center": _map_to_screen(center),
+            "label": str(province.get("name", province.get("id", ""))).replace("استان ", "")
+        })
+
+    _geometry_cache_size = size
+    _geometry_cache_zoom = _zoom
+    _geometry_cache_camera_offset = _camera_offset
+    _geometry_cache_built_revision = _geometry_cache_revision
+    _geometry_cache_rebuild_count += 1
 
 
 # ---------------------------------------------------------------------------
@@ -460,12 +564,10 @@ func _draw_graticule() -> void:
 
 
 func _draw_country_fills() -> void:
-    var visible_map_rect := _get_visible_map_rect()
-
-    for shape in _prepared_country_shapes:
+    for shape in _cached_country_geometry:
         var country_id := str(shape.get("id", ""))
         var controller_id := str(_country_controllers.get(country_id, country_id))
-        var fill: Color = shape.get("base_color", Color("#71869a"))
+        var fill: Color = _country_colors.get(country_id, Color("#71869a"))
         if controller_id != country_id:
             fill = _country_color(controller_id).darkened(0.05)
         if country_id == selected_country_id:
@@ -473,31 +575,15 @@ func _draw_country_fills() -> void:
 
         for polygon_data in shape.get("polygons", []):
             var outer: PackedVector2Array = polygon_data.get("outer", PackedVector2Array())
-            var bounds: Rect2 = polygon_data.get("bounds", Rect2())
             if outer.size() < 3:
                 continue
-
-            for wrap_offset in WRAP_OFFSETS:
-                if not _polygon_is_visible(bounds, wrap_offset, visible_map_rect):
-                    continue
-                var wrapped_outer := _offset_polygon(outer, wrap_offset)
-                draw_colored_polygon(_to_screen_polygon(wrapped_outer), fill)
-
-                for hole_data in polygon_data.get("holes", []):
-                    var hole_bounds: Rect2 = hole_data.get("bounds", Rect2())
-                    if not _polygon_is_visible(hole_bounds, wrap_offset, visible_map_rect):
-                        continue
-                    var hole: PackedVector2Array = hole_data.get("points", PackedVector2Array())
-                    var wrapped_hole := _offset_polygon(hole, wrap_offset)
-                    draw_colored_polygon(
-                        _to_screen_polygon(wrapped_hole),
-                        OCEAN_COLOR
-                    )
+            draw_colored_polygon(outer, fill)
+            for hole in polygon_data.get("holes", []):
+                if hole is PackedVector2Array and hole.size() >= 3:
+                    draw_colored_polygon(hole, OCEAN_COLOR)
 
 func _draw_country_borders() -> void:
-    var visible_map_rect := _get_visible_map_rect()
-
-    for shape in _prepared_country_shapes:
+    for shape in _cached_country_geometry:
         var country_id := str(shape.get("id", ""))
         var controller_id := str(_country_controllers.get(country_id, country_id))
         var border_color := Color("#b8c8d4", 0.72)
@@ -510,36 +596,26 @@ func _draw_country_borders() -> void:
             line_width = 2.5
 
         for polygon_data in shape.get("polygons", []):
-            var outer: PackedVector2Array = polygon_data.get("outer", PackedVector2Array())
-            var bounds: Rect2 = polygon_data.get("bounds", Rect2())
-            if outer.size() < 3:
+            var closed: PackedVector2Array = polygon_data.get(
+                "closed_outer",
+                PackedVector2Array()
+            )
+            if closed.size() < 4:
                 continue
-
-            for wrap_offset in WRAP_OFFSETS:
-                if not _polygon_is_visible(bounds, wrap_offset, visible_map_rect):
-                    continue
-                var closed := _offset_polygon(outer, wrap_offset)
-                closed.append(closed[0])
-                var screen_border := _to_screen_polygon(closed)
+            draw_polyline(
+                closed,
+                Color("#07121d", 0.72),
+                line_width + 1.6,
+                true
+            )
+            if country_id == selected_country_id:
                 draw_polyline(
-                    screen_border,
-                    Color("#07121d", 0.72),
-                    line_width + 1.6,
+                    closed,
+                    Color("#f0c77b", 0.20),
+                    line_width + 5.0,
                     true
                 )
-                if country_id == selected_country_id:
-                    draw_polyline(
-                        screen_border,
-                        Color("#f0c77b", 0.20),
-                        line_width + 5.0,
-                        true
-                    )
-                draw_polyline(
-                    screen_border,
-                    border_color,
-                    line_width,
-                    true
-                )
+            draw_polyline(closed, border_color, line_width, true)
 
 func _draw_country_labels() -> void:
     if not show_country_labels:
@@ -649,30 +725,26 @@ func _country_contains(map_point: Vector2, country: Dictionary) -> bool:
 
 
 func _draw_provinces() -> void:
-    for province in _provinces:
-        if not province is Dictionary:
-            continue
-
-        var province_id := str(province.get("id", ""))
-        var owner_id := str(province.get("country_id", ""))
+    for province_data in _cached_province_geometry:
+        var province_id := str(province_data.get("id", ""))
+        var owner_id := str(province_data.get("owner_id", ""))
         var controller_id := str(_province_controllers.get(province_id, owner_id))
-        var polygon: PackedVector2Array = province.get(
-            "polygon_points",
+        var screen_polygon: PackedVector2Array = province_data.get(
+            "polygon",
             PackedVector2Array()
         )
-        if polygon.is_empty():
-            polygon = _polygon_from_data(province.get("polygon", []))
-        if polygon.size() < 3:
+        if screen_polygon.size() < 3:
             continue
 
-        var screen_polygon := _to_screen_polygon(polygon)
         if controller_id != owner_id:
             var occupying_color := _country_color(controller_id)
             occupying_color.a = 0.34
             draw_colored_polygon(screen_polygon, occupying_color)
 
-        var border := screen_polygon.duplicate()
-        border.append(border[0])
+        var border: PackedVector2Array = province_data.get(
+            "closed_polygon",
+            PackedVector2Array()
+        )
         var border_color := Color("#f0e2c7", 0.52)
         var border_width := 0.8
         if province_id == selected_province_id:
@@ -681,12 +753,15 @@ func _draw_provinces() -> void:
         draw_polyline(border, border_color, border_width, true)
 
         if _zoom >= 1.45:
-            var center: Vector2 = province.get("center", Vector2.ZERO)
-            var label := str(province.get("name", province_id)).replace("استان ", "")
-            var label_point := _map_to_screen(center)
+            var label_point: Vector2 = province_data.get("center", Vector2.ZERO)
             var label_rect := Rect2(label_point + Vector2(-38.0, -9.0), Vector2(76.0, 18.0))
-            _draw_map_chip(label_rect, label, Color("#f0f4f7"), 9, province_id == selected_province_id)
-
+            _draw_map_chip(
+                label_rect,
+                str(province_data.get("label", province_id)),
+                Color("#f0f4f7"),
+                9,
+                province_id == selected_province_id
+            )
 
 func _draw_frontlines() -> void:
     for frontline in _frontlines:

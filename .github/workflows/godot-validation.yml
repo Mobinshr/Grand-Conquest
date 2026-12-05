@@ -36,18 +36,24 @@ jobs:
         run: |
           set -euo pipefail
 
-          # Run the real project headlessly. This imports resources and executes
-          # the main loop and main scene without starting the Godot editor GUI.
+          # Import source assets first so runtime loads use the generated Godot import cache.
+          timeout 90s godot --headless --editor --path . --quit 2>&1 | tee /tmp/godot-import.log
+          if grep -Eq "SCRIPT ERROR:|Parse Error:|Compile Error:|ERROR:" /tmp/godot-import.log; then
+            echo "Godot resource import reported errors."
+            exit 1
+          fi
+
+          # Run the actual main scene after resource import has completed.
           timeout 90s godot --headless --path . --quit-after 10 2>&1 | tee /tmp/godot-launch.log
-          if grep -Eq "SCRIPT ERROR:|Parse Error:|Compile Error:|ERROR: Failed to load script" /tmp/godot-launch.log; then
-            echo "Godot launch reported script errors."
+          if grep -Eq "SCRIPT ERROR:|Parse Error:|Compile Error:|ERROR:" /tmp/godot-launch.log; then
+            echo "Godot launch reported errors."
             exit 1
           fi
 
           # Bound the standalone test tree as well: a failed assertion must not
           # leave a headless SceneTree running forever without reaching quit(0).
           timeout 90s godot --headless --path . --script res://tests/combat_smoke_test.gd --quit-after 600 2>&1 | tee /tmp/godot-gameplay-tests.log
-          if grep -Eq "SCRIPT ERROR:|Parse Error:|Compile Error:|ERROR: Failed to load script" /tmp/godot-gameplay-tests.log; then
+          if grep -Eq "SCRIPT ERROR:|Parse Error:|Compile Error:|ERROR:" /tmp/godot-gameplay-tests.log; then
             echo "Gameplay test reported script errors."
             exit 1
           fi

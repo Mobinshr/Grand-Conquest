@@ -18,7 +18,7 @@ const MONTH_NAMES: Array[String] = [
     "ژوئیه", "اوت", "سپتامبر", "اکتبر", "نوامبر", "دسامبر"
 ]
 
-const VERSION_TEXT := "۱.۱.۱"
+const VERSION_TEXT := "۱.۱.۲"
 
 var _countries: Array = []
 var _country_by_id: Dictionary = {}

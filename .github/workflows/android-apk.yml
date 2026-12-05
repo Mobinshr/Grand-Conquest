@@ -160,11 +160,15 @@ jobs:
       - name: Build historical September 1939 world map
         run: python3 tools/build_historical_map.py
 
+      - name: Import Godot project resources
+        run: timeout 90s godot --headless --editor --path . --quit
+
       - name: Run project and gameplay tests
         shell: bash
         run: |
-          godot --headless --path . --quit-after 10
-          godot --headless --path . --script res://tests/combat_smoke_test.gd
+          set -euo pipefail
+          timeout 90s godot --headless --path . --quit-after 10
+          timeout 90s godot --headless --path . --script res://tests/combat_smoke_test.gd --quit-after 600
 
       - name: Restore Android Gradle template and dependency cache
         uses: actions/cache@v4

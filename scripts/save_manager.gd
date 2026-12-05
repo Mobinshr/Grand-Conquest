@@ -60,12 +60,14 @@ func load_game() -> Dictionary:
 
     var contents := file.get_as_text()
     file.close()
-    var parsed = JSON.parse_string(contents)
-    if not parsed is Dictionary:
+    var json_parser := JSON.new()
+    var parse_error := json_parser.parse(contents)
+    if parse_error != OK or not json_parser.data is Dictionary:
         return {
             "ok": false,
             "error": "save_invalid_json"
         }
+    var parsed: Dictionary = json_parser.data
 
     if str(parsed.get("game_id", "")) != GAME_ID:
         return {

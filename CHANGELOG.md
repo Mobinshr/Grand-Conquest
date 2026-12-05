@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.1.2 - Faster mobile world-map rendering
+- Cache screen-space country and province geometry between redraws.
+- Rebuild map geometry only when the viewport, zoom, camera position or source geometry changes.
+- Reuse the same transformed country polygons for fill and border passes.
+- Add regression coverage for cache reuse and camera-change invalidation.
+
+
 ## 1.0.7 - Reliable in-app Android updates
 - Added download progress feedback and clearer action states in Settings.
 - Opened the Android package installer automatically after a successful download.
