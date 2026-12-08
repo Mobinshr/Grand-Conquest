@@ -10,6 +10,9 @@ signal special_force_destination_tapped(map_position: Vector2)
 const MAP_SIZE := Vector2(1000.0, 500.0)
 const MAX_MAP_ZOOM: float = 12.0
 const PROVINCE_DETAIL_ZOOM: float = 2.0
+const PROVINCE_GRID_SIZE: float = 50.0
+const PROVINCE_GRID_COLUMNS: int = 20
+const PROVINCE_GRID_ROWS: int = 10
 const PROVINCE_LABEL_ZOOM: float = 2.4
 const COUNTRY_MAP_TEXTURE_PATH := "res://data/world_1939_map.png"
 const WRAP_OFFSETS: Array[float] = [-1000.0, 0.0, 1000.0]
@@ -55,6 +58,7 @@ var _geometry_cache_built_revision: int = -1
 var _geometry_cache_rebuild_count: int = 0
 var _cached_country_geometry: Array = []
 var _cached_province_geometry: Array = []
+var _province_spatial_index: Dictionary = {}
 
 
 func _ready() -> void:
@@ -137,6 +141,7 @@ func set_provinces(value: Array, controllers: Dictionary, frontlines: Array) -> 
     _province_controllers = controllers.duplicate(true)
     _frontlines = frontlines
     _cached_province_geometry.clear()
+    _province_spatial_index.clear()
 
     # Province polygons are static between ownership updates. Keep their original
     # map-space vertices instead of transforming and allocating them on every pan.
@@ -156,15 +161,28 @@ func set_provinces(value: Array, controllers: Dictionary, frontlines: Array) -> 
 
         var closed_polygon := polygon.duplicate()
         closed_polygon.append(polygon[0])
+        var province_index := _cached_province_geometry.size()
+        var province_bounds := _polygon_bounds(polygon)
         _cached_province_geometry.append({
             "id": str(province.get("id", "")),
             "owner_id": str(province.get("country_id", "")),
             "polygon": polygon,
             "closed_polygon": closed_polygon,
-            "bounds": _polygon_bounds(polygon),
+            "bounds": province_bounds,
             "center": province.get("center", Vector2.ZERO),
             "label": str(province.get("name", province.get("id", ""))).replace("استان ", "")
         })
+
+        var first_cell_x := clampi(floori(province_bounds.position.x / PROVINCE_GRID_SIZE), 0, PROVINCE_GRID_COLUMNS - 1)
+        var last_cell_x := clampi(floori(province_bounds.end.x / PROVINCE_GRID_SIZE), 0, PROVINCE_GRID_COLUMNS - 1)
+        var first_cell_y := clampi(floori(province_bounds.position.y / PROVINCE_GRID_SIZE), 0, PROVINCE_GRID_ROWS - 1)
+        var last_cell_y := clampi(floori(province_bounds.end.y / PROVINCE_GRID_SIZE), 0, PROVINCE_GRID_ROWS - 1)
+        for cell_y in range(first_cell_y, last_cell_y + 1):
+            for cell_x in range(first_cell_x, last_cell_x + 1):
+                var cell_key := Vector2i(cell_x, cell_y)
+                if not _province_spatial_index.has(cell_key):
+                    _province_spatial_index[cell_key] = []
+                _province_spatial_index[cell_key].append(province_index)
     queue_redraw()
 
 
@@ -818,19 +836,47 @@ func _country_contains(map_point: Vector2, country_shape: Dictionary) -> bool:
 
 
 
+func _get_visible_province_indices(visible_map_rect: Rect2) -> Array[int]:
+    if not Rect2(Vector2.ZERO, MAP_SIZE).intersects(visible_map_rect):
+        return []
+
+    var first_cell_x := clampi(floori(visible_map_rect.position.x / PROVINCE_GRID_SIZE), 0, PROVINCE_GRID_COLUMNS - 1)
+    var last_cell_x := clampi(floori(visible_map_rect.end.x / PROVINCE_GRID_SIZE), 0, PROVINCE_GRID_COLUMNS - 1)
+    var first_cell_y := clampi(floori(visible_map_rect.position.y / PROVINCE_GRID_SIZE), 0, PROVINCE_GRID_ROWS - 1)
+    var last_cell_y := clampi(floori(visible_map_rect.end.y / PROVINCE_GRID_SIZE), 0, PROVINCE_GRID_ROWS - 1)
+
+    var visible_indices: Array[int] = []
+    var visited: Dictionary = {}
+    for cell_y in range(first_cell_y, last_cell_y + 1):
+        for cell_x in range(first_cell_x, last_cell_x + 1):
+            var cell_key := Vector2i(cell_x, cell_y)
+            var cell_indices: Array = _province_spatial_index.get(cell_key, [])
+            for raw_index in cell_indices:
+                var province_index := int(raw_index)
+                if visited.has(province_index):
+                    continue
+                visited[province_index] = true
+                visible_indices.append(province_index)
+
+    return visible_indices
+
+
 func _draw_provinces() -> void:
-    if _cached_province_geometry.is_empty():
+    # At world scale the static country atlas is the map; skip every province
+    # walk until the user actually zooms in far enough to inspect one.
+    if _cached_province_geometry.is_empty() or _zoom < PROVINCE_DETAIL_ZOOM:
         return
 
     var scale := maxf(_unit_scale(), 0.001)
     var visible_map_rect := _get_visible_map_rect()
-    var show_detail := _zoom >= PROVINCE_DETAIL_ZOOM
     var show_labels := _zoom >= PROVINCE_LABEL_ZOOM
+    var visible_indices := _get_visible_province_indices(visible_map_rect)
     var province_segments := PackedVector2Array()
     var selected_segments := PackedVector2Array()
 
     draw_set_transform(_map_draw_origin(), 0.0, Vector2.ONE * scale)
-    for province_data in _cached_province_geometry:
+    for province_index in visible_indices:
+        var province_data: Dictionary = _cached_province_geometry[province_index]
         var bounds: Rect2 = province_data.get("bounds", Rect2())
         if not bounds.intersects(visible_map_rect):
             continue
@@ -872,7 +918,8 @@ func _draw_provinces() -> void:
     draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
     if show_labels:
-        for province_data in _cached_province_geometry:
+        for province_index in visible_indices:
+            var province_data: Dictionary = _cached_province_geometry[province_index]
             var bounds: Rect2 = province_data.get("bounds", Rect2())
             if not bounds.intersects(visible_map_rect):
                 continue
