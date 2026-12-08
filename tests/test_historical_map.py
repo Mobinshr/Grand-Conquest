@@ -89,7 +89,8 @@ class HistoricalMapGeometryTests(unittest.TestCase):
             "polygons": [{
                 "outer": [[970.0, 220.0], [1000.0, 220.0], [1000.0, 280.0],
                           [970.0, 280.0]],
-                "holes": [],
+                "holes": [[[980.0, 235.0], [990.0, 235.0], [990.0, 265.0],
+                           [980.0, 265.0]]],
             }],
         }
         original_size = (
@@ -126,6 +127,7 @@ class HistoricalMapGeometryTests(unittest.TestCase):
                     return tuple(raw[offset:offset + 4])
 
                 self.assertEqual(pixel(500, 128), (255, 0, 0, 255))
+                self.assertEqual(pixel(504, 128)[3], 0, "Polygon holes must stay transparent.")
                 self.assertEqual(pixel(256, 128)[3], 0)
         finally:
             (
