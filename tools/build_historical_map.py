@@ -14,13 +14,13 @@ import json
 import math
 import os
 import sys
-import struct
-import zlib
 import urllib.parse
 import urllib.request
 from pathlib import Path
+from time import perf_counter
 from typing import Any
 
+from PIL import Image, ImageDraw
 from shapely.affinity import translate
 from shapely.geometry import Polygon, box
 from shapely.validation import make_valid
@@ -94,6 +94,66 @@ ALIASES = {
     "union of south africa": "SAF",
     "australia": "AUS",
 }
+
+LOCALIZED_NAMES = {
+    "afghanistan": "افغانستان",
+    "albania": "آلبانی",
+    "austria": "اتریش",
+    "belgium": "بلژیک",
+    "bhutan": "بوتان",
+    "bolivia": "بولیوی",
+    "bulgaria": "بلغارستان",
+    "chile": "شیلی",
+    "colombia": "کلمبیا",
+    "costa rica": "کاستاریکا",
+    "cuba": "کوبا",
+    "czechoslovakia": "چکسلواکی",
+    "denmark": "دانمارک",
+    "dominican republic": "جمهوری دومینیکن",
+    "ecuador": "اکوادور",
+    "el salvador": "السالوادور",
+    "estonia": "استونی",
+    "ethiopia": "اتیوپی",
+    "finland": "فنلاند",
+    "greece": "یونان",
+    "guatemala": "گواتمالا",
+    "haiti": "هائیتی",
+    "honduras": "هندوراس",
+    "hungary": "مجارستان",
+    "iraq": "عراق",
+    "ireland": "ایرلند",
+    "latvia": "لتونی",
+    "liberia": "لیبریا",
+    "lithuania": "لیتوانی",
+    "luxembourg": "لوکزامبورگ",
+    "mongolia": "مغولستان",
+    "nepal": "نپال",
+    "netherlands": "هلند",
+    "new zealand": "نیوزیلند",
+    "nicaragua": "نیکاراگوئه",
+    "norway": "نروژ",
+    "panama": "پاناما",
+    "paraguay": "پاراگوئه",
+    "peru": "پرو",
+    "philippines": "فیلیپین",
+    "portugal": "پرتغال",
+    "romania": "رومانی",
+    "saudi arabia": "عربستان سعودی",
+    "siam": "سیام",
+    "switzerland": "سوئیس",
+    "tannu tuva": "تانو تووا",
+    "thailand": "تایلند",
+    "uruguay": "اروگوئه",
+    "venezuela": "ونزوئلا",
+    "yemen": "یمن",
+    "yugoslavia": "یوگسلاوی",
+    "dutch east indies": "هند شرقی هلند",
+    "french indochina": "هندوچین فرانسه",
+    "belgian congo": "کنگوی بلژیک",
+    "portuguese timor": "تیمور پرتغال",
+    "manchukuo": "مانچوکوئو",
+}
+
 MAJOR_IDS = {
     "CAN", "USA", "MEX", "BRA", "ARG", "GBR", "FRA", "GER", "POL",
     "SOV", "ITA", "ESP", "SWE", "TUR", "IRN", "CHN", "IND", "JPN",
@@ -262,38 +322,63 @@ def country_color(name: str) -> str:
 
 
 def fetch_features(map_date: str) -> list[dict[str, Any]]:
+    """Download every matching historical feature page, never a partial map."""
     where = (
         f"gwsdate <= date '{map_date}' AND "
         f"(gwedate >= date '{map_date}' OR gwedate IS NULL)"
     )
-    params = {
-        "where": where,
-        "outFields": "FID,cntry_name,area,capname,caplong,caplat,gwcode,gwsdate,gwedate",
-        "returnGeometry": "true",
-        "outSR": "3857",
-        "geometryPrecision": "2",
-        "resultRecordCount": "2000",
-        "f": "geojson",
+    page_size = 1000
+    headers = {
+        "User-Agent": "GrandConquest-HistoricalMapBuilder/0.7.0",
+        "Accept": "application/geo+json, application/json",
     }
-    url = FEATURE_SERVER + "?" + urllib.parse.urlencode(params)
-    request = urllib.request.Request(
-        url,
-        headers={
-            "User-Agent": "GrandConquest-HistoricalMapBuilder/0.6.0",
-            "Accept": "application/geo+json, application/json",
-        },
-    )
-    with urllib.request.urlopen(request, timeout=120) as response:
-        payload = json.loads(response.read().decode("utf-8-sig"))
-    if isinstance(payload, dict) and payload.get("error"):
-        raise RuntimeError(f"ArcGIS query failed: {payload['error']}")
-    features = payload.get("features", []) if isinstance(payload, dict) else []
-    if not features:
+    all_features: list[dict[str, Any]] = []
+    offset = 0
+    page_number = 0
+
+    while True:
+        params = {
+            "where": where,
+            "outFields": "FID,cntry_name,area,capname,caplong,caplat,gwcode,gwsdate,gwedate",
+            "returnGeometry": "true",
+            "outSR": "3857",
+            "geometryPrecision": "2",
+            "resultRecordCount": str(page_size),
+            "resultOffset": str(offset),
+            "orderByFields": "FID ASC",
+            "f": "geojson",
+        }
+        url = FEATURE_SERVER + "?" + urllib.parse.urlencode(params)
+        request = urllib.request.Request(url, headers=headers)
+        with urllib.request.urlopen(request, timeout=90) as response:
+            payload = json.loads(response.read().decode("utf-8-sig"))
+
+        if isinstance(payload, dict) and payload.get("error"):
+            raise RuntimeError(f"ArcGIS query failed: {payload['error']}")
+        page = payload.get("features", []) if isinstance(payload, dict) else []
+        if not page:
+            break
+
+        page_number += 1
+        all_features.extend(page)
+        print(
+            f"[map] ArcGIS page {page_number}: {len(page)} features "
+            f"(total {len(all_features)})",
+            flush=True,
+        )
+        offset += len(page)
+        exceeded = bool(payload.get("exceededTransferLimit", False))
+        if not exceeded and len(page) < page_size:
+            break
+        if page_number >= 20:
+            raise RuntimeError("ArcGIS pagination exceeded 20 pages; refusing an incomplete map.")
+
+    if not all_features:
         raise RuntimeError(
             "The historical boundary query returned no features. "
             "The build refuses to replace it with a modern or approximate map."
         )
-    return features
+    return all_features
 
 
 def load_seed() -> dict[str, dict[str, Any]]:
@@ -403,8 +488,9 @@ def convert_feature(feature: dict[str, Any], seeds: dict[str, dict[str, Any]]) -
         pass
 
     label_position = capital_position or fallback_center(converted_polygons)
-    name = str(seed.get("name") or source_name)
-    short_name = str(seed.get("short") or source_name)
+    localized_name = LOCALIZED_NAMES.get(normalize_name(source_name), source_name)
+    name = str(seed.get("name") or localized_name)
+    short_name = str(seed.get("short") or localized_name)
     color = str(seed.get("color") or country_color(source_name))
     return {
         "id": country_id,
@@ -453,119 +539,24 @@ def _convert_features(
     )
 
 
-def _png_chunk(chunk_type: bytes, payload: bytes) -> bytes:
-    checksum = zlib.crc32(chunk_type + payload) & 0xFFFFFFFF
-    return struct.pack(">I", len(payload)) + chunk_type + payload + struct.pack(">I", checksum)
-
-
 def build_country_map_image(
     countries: list[dict[str, Any]],
     output_path: Path = OUTPUT_MAP_IMAGE,
 ) -> None:
-    """Rasterize the static 4K RGBA map with only Python's standard library."""
+    """Rasterize the 4K RGBA atlas with Pillow's native drawing implementation."""
+    started = perf_counter()
     width, height = MAP_IMAGE_WIDTH, MAP_IMAGE_HEIGHT
-    pixels = bytearray(width * height * 4)
+    image = Image.new("RGBA", (width, height), (0, 0, 0, 0))
+    draw = ImageDraw.Draw(image)
 
-    def pixel_ring(ring: list[list[float]]) -> list[tuple[float, float]]:
+    def pixel_ring(ring: list[list[float]]) -> list[tuple[int, int]]:
         return [
-            (max(0.0, min(float(width), float(p[0]) * MAP_IMAGE_SCALE)),
-             max(0.0, min(float(height), float(p[1]) * MAP_IMAGE_SCALE)))
-            for p in ring
+            (
+                round(max(0.0, min(float(width), float(point[0]) * MAP_IMAGE_SCALE))),
+                round(max(0.0, min(float(height), float(point[1]) * MAP_IMAGE_SCALE))),
+            )
+            for point in ring
         ]
-
-    def paint_polygon(ring: list[list[float]], color: tuple[int, int, int, int]) -> None:
-        points = pixel_ring(ring)
-        if len(points) < 3:
-            return
-
-        # Active-edge scan conversion: visit each polygon edge once, then update
-        # only the edges that cross the current scanline. This avoids re-walking
-        # every vertex for every row of a large country.
-        edge_table: dict[int, list[tuple[float, float, int]]] = {}
-        y_min = height
-        y_max = -1
-
-        previous = points[-1]
-        for current in points:
-            x1, y1 = previous
-            x2, y2 = current
-            previous = current
-
-            if abs(y2 - y1) < 1e-9:
-                continue
-
-            if y1 < y2:
-                low_x, low_y, high_x, high_y = x1, y1, x2, y2
-            else:
-                low_x, low_y, high_x, high_y = x2, y2, x1, y1
-
-            first_y = max(0, math.ceil(low_y - 0.5))
-            end_y = min(height, math.ceil(high_y - 0.5))
-            if end_y <= first_y:
-                continue
-
-            slope = (high_x - low_x) / (high_y - low_y)
-            first_scan_y = first_y + 0.5
-            first_x = low_x + (first_scan_y - low_y) * slope
-            edge_table.setdefault(first_y, []).append((first_x, slope, end_y))
-            y_min = min(y_min, first_y)
-            y_max = max(y_max, end_y)
-
-        if y_max <= y_min:
-            return
-
-        active_edges: list[list[float | int]] = []
-        rgba = bytes(color)
-        for y in range(y_min, y_max):
-            for first_x, slope, end_y in edge_table.get(y, []):
-                active_edges.append([first_x, slope, end_y])
-
-            active_edges = [edge for edge in active_edges if int(edge[2]) > y]
-            if not active_edges:
-                continue
-
-            active_edges.sort(key=lambda edge: float(edge[0]))
-            row_offset = y * width * 4
-            for index in range(0, len(active_edges) - 1, 2):
-                start_x = max(0, math.ceil(float(active_edges[index][0]) - 0.5))
-                end_x = min(width, math.ceil(float(active_edges[index + 1][0]) - 0.5))
-                if end_x > start_x:
-                    start = row_offset + start_x * 4
-                    end = row_offset + end_x * 4
-                    pixels[start:end] = rgba * (end_x - start_x)
-
-            for edge in active_edges:
-                edge[0] = float(edge[0]) + float(edge[1])
-    def draw_line(ring: list[list[float]], color: tuple[int, int, int, int]) -> None:
-        points = pixel_ring(ring)
-        if len(points) < 2:
-            return
-        rgba = bytes(color)
-        for index, point in enumerate(points):
-            nxt = points[(index + 1) % len(points)]
-            x0, y0 = round(point[0]), round(point[1])
-            x1, y1 = round(nxt[0]), round(nxt[1])
-            dx, dy = abs(x1 - x0), -abs(y1 - y0)
-            sx, sy = (1 if x0 < x1 else -1), (1 if y0 < y1 else -1)
-            error = dx + dy
-            while True:
-                for oy in (-1, 0, 1):
-                    py = y0 + oy
-                    if not 0 <= py < height:
-                        continue
-                    for ox in (-1, 0, 1):
-                        px = x0 + ox
-                        if 0 <= px < width:
-                            offset = (py * width + px) * 4
-                            pixels[offset:offset + 4] = rgba
-                if x0 == x1 and y0 == y1:
-                    break
-                twice = 2 * error
-                if twice >= dy:
-                    error += dy
-                    x0 += sx
-                if twice <= dx:
-                    error += dx
 
     def parse_color(value: str) -> tuple[int, int, int, int]:
         raw = str(value).strip().lstrip("#")
@@ -576,37 +567,53 @@ def build_country_map_image(
         except ValueError:
             return (113, 134, 154, 255)
 
+    # Fill land first and clear polygon holes to transparent ocean. Drawing to
+    # an RGBA image writes the alpha channel directly; this preserves holes.
     for country in countries:
         fill = parse_color(str(country.get("color", "#71869a")))
         for polygon in country.get("polygons", []):
-            paint_polygon(polygon.get("outer", []), fill)
-            for hole in polygon.get("holes", []):
-                paint_polygon(hole, (0, 0, 0, 0))
+            outer = pixel_ring(polygon.get("outer", []))
+            if len(outer) >= 3:
+                draw.polygon(outer, fill=fill)
+            for raw_hole in polygon.get("holes", []):
+                hole = pixel_ring(raw_hole)
+                if len(hole) >= 3:
+                    draw.polygon(hole, fill=(0, 0, 0, 0))
 
+    # Draw national boundaries after all fills so neighbouring polygons cannot
+    # paint over the shared outline.
+    border_color = (9, 24, 39, 238)
     for country in countries:
         for polygon in country.get("polygons", []):
-            draw_line(polygon.get("outer", []), (9, 24, 39, 238))
+            outer = pixel_ring(polygon.get("outer", []))
+            if len(outer) >= 2:
+                draw.line(outer + [outer[0]], fill=border_color, width=3, joint="curve")
 
     output_path.parent.mkdir(parents=True, exist_ok=True)
-    compressor = zlib.compressobj(level=9)
-    with output_path.open("wb") as file:
-        file.write(b"\x89PNG\r\n\x1a\n")
-        header = struct.pack(">IIBBBBB", width, height, 8, 6, 0, 0, 0)
-        file.write(_png_chunk(b"IHDR", header))
-        for y in range(height):
-            start = y * width * 4
-            row = b"\x00" + bytes(pixels[start:start + width * 4])
-            compressed = compressor.compress(row)
-            if compressed:
-                file.write(_png_chunk(b"IDAT", compressed))
-        file.write(_png_chunk(b"IDAT", compressor.flush()))
-        file.write(_png_chunk(b"IEND", b""))
-
+    image.save(output_path, format="PNG", optimize=False, compress_level=6)
+    print(
+        f"[map] Pillow atlas rasterized and compressed in {perf_counter() - started:.1f}s",
+        flush=True,
+    )
 
 def build(map_date: str) -> dict[str, Any]:
+    build_started = perf_counter()
     seeds = load_seed()
+    print(f"[map] Fetching CShapes boundaries for {map_date}", flush=True)
+    fetch_started = perf_counter()
     source_features = fetch_features(map_date)
+    print(
+        f"[map] Downloaded {len(source_features)} features in "
+        f"{perf_counter() - fetch_started:.1f}s",
+        flush=True,
+    )
+    conversion_started = perf_counter()
     countries = _convert_features(source_features, seeds)
+    print(
+        f"[map] Converted {len(countries)} countries in "
+        f"{perf_counter() - conversion_started:.1f}s",
+        flush=True,
+    )
     ids = {country["id"] for country in countries}
     boundary_date = map_date
     historical_note = "Country boundaries valid on the scenario start date."
@@ -617,7 +624,12 @@ def build(map_date: str) -> dict[str, Any]:
     if "GER" not in ids or "POL" not in ids:
         from datetime import date, timedelta
         previous_date = (date.fromisoformat(map_date) - timedelta(days=1)).isoformat()
-        previous_countries = _convert_features(fetch_features(previous_date), seeds)
+        print(
+            f"[map] Germany/Poland missing for {map_date}; checking the eve-of-invasion snapshot {previous_date}",
+            flush=True,
+        )
+        previous_features = fetch_features(previous_date)
+        previous_countries = _convert_features(previous_features, seeds)
         previous_ids = {country["id"] for country in previous_countries}
         if "GER" in previous_ids and "POL" in previous_ids:
             countries = previous_countries
@@ -642,6 +654,10 @@ def build(map_date: str) -> dict[str, Any]:
         raise RuntimeError(
             f"Only {len(countries)} country features were returned; refusing to publish an incomplete map."
         )
+    print(
+        f"[map] Historical geometry validated in {perf_counter() - build_started:.1f}s",
+        flush=True,
+    )
 
     return {
         "scenario_date": map_date,
@@ -664,11 +680,14 @@ def main() -> int:
         parser.error("--date must use YYYY-MM-DD format")
 
     try:
+        total_started = perf_counter()
         payload = build(args.date)
         OUTPUT_FILE.parent.mkdir(parents=True, exist_ok=True)
+        print("[map] Writing validated historical geometry JSON", flush=True)
         with OUTPUT_FILE.open("w", encoding="utf-8") as file:
             json.dump(payload, file, ensure_ascii=False, separators=(",", ":"))
         size_kb = OUTPUT_FILE.stat().st_size / 1024.0
+        print("[map] Rendering the 4096x2048 country atlas", flush=True)
         build_country_map_image(payload["countries"])
         image_kb = OUTPUT_MAP_IMAGE.stat().st_size / 1024.0
         print(
@@ -681,6 +700,7 @@ def main() -> int:
             f"{image_kb:.1f} KiB."
         )
         print(payload["historical_note"])
+        print(f"[map] Total build time: {perf_counter() - total_started:.1f}s", flush=True)
         print("Resolved major countries:", ", ".join(
             c["source_name"] for c in payload["countries"] if c["id"] in MAJOR_IDS
         ))

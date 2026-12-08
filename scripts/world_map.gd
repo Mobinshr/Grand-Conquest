@@ -650,8 +650,12 @@ func _draw_country_fills() -> void:
                         var outer: PackedVector2Array = polygon_data.get("outer", PackedVector2Array())
                         if outer.size() >= 3:
                             draw_colored_polygon(outer, fill)
-                            for hole in polygon_data.get("holes", []):
-                                if hole is PackedVector2Array and hole.size() >= 3:
+                            for hole_data in polygon_data.get("holes", []):
+                                var hole: PackedVector2Array = hole_data.get(
+                                    "points",
+                                    PackedVector2Array()
+                                )
+                                if hole.size() >= 3:
                                     draw_colored_polygon(hole, OCEAN_COLOR)
         else:
             # Safe fallback for editor sessions before the historical atlas is generated.
@@ -674,8 +678,12 @@ func _draw_country_fills() -> void:
                     var outer: PackedVector2Array = polygon_data.get("outer", PackedVector2Array())
                     if outer.size() >= 3:
                         draw_colored_polygon(outer, fill)
-                        for hole in polygon_data.get("holes", []):
-                            if hole is PackedVector2Array and hole.size() >= 3:
+                        for hole_data in polygon_data.get("holes", []):
+                            var hole: PackedVector2Array = hole_data.get(
+                                "points",
+                                PackedVector2Array()
+                            )
+                            if hole.size() >= 3:
                                 draw_colored_polygon(hole, OCEAN_COLOR)
 
         # Only occupied countries need a dynamic fill overlay. Normal country
@@ -930,9 +938,6 @@ func _draw_provinces() -> void:
             var occupying_color := _country_color(controller_id)
             occupying_color.a = 0.34
             draw_colored_polygon(polygon, occupying_color)
-
-        if not show_detail:
-            continue
 
         var border: PackedVector2Array = province_data.get(
             "closed_polygon",
@@ -1395,7 +1400,7 @@ func _handle_zoom_control_tap(screen_point: Vector2) -> bool:
         zoom_by(1.35, size * 0.5)
         return true
     if _zoom_out_button_rect().has_point(screen_point):
-        zoom_by(0.74, size * 0.5)
+        zoom_by(1.0 / 1.35, size * 0.5)
         return true
     if _zoom_badge_rect().has_point(screen_point):
         reset_view()
