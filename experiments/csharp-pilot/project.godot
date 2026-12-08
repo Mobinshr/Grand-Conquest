@@ -4,9 +4,7 @@ config_version=5
 [application]
 config/name="Grand Conquest C# Pilot"
 run/main_scene="res://scenes/bridge_test.tscn"
-
-[config]
-features=PackedStringArray("4.7", "C#", "GL Compatibility")
+config/features=PackedStringArray("4.7", "C#", "GL Compatibility")
 
 [display]
 window/size/viewport_width=640
