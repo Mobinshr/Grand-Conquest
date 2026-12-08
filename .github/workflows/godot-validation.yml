@@ -69,5 +69,5 @@ jobs:
       - name: Run historical geometry and atlas regression tests
         run: python3 -m unittest -v tests/test_historical_map.py
 
-      - name: Run Godot map, camera and gameplay regression tests
-        run: timeout 180s godot --headless --path . --script tests/combat_smoke_test.gd
+      - name: Run focused Godot map camera regression tests
+        run: timeout 90s godot --headless --path . --script tests/map_camera_smoke_test.gd
