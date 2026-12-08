@@ -477,28 +477,65 @@ def build_country_map_image(
         points = pixel_ring(ring)
         if len(points) < 3:
             return
-        y_min = max(0, math.floor(min(p[1] for p in points)))
-        y_max = min(height - 1, math.ceil(max(p[1] for p in points)))
+
+        # Active-edge scan conversion: visit each polygon edge once, then update
+        # only the edges that cross the current scanline. This avoids re-walking
+        # every vertex for every row of a large country.
+        edge_table: dict[int, list[tuple[float, float, int]]] = {}
+        y_min = height
+        y_max = -1
+
+        previous = points[-1]
+        for current in points:
+            x1, y1 = previous
+            x2, y2 = current
+            previous = current
+
+            if abs(y2 - y1) < 1e-9:
+                continue
+
+            if y1 < y2:
+                low_x, low_y, high_x, high_y = x1, y1, x2, y2
+            else:
+                low_x, low_y, high_x, high_y = x2, y2, x1, y1
+
+            first_y = max(0, math.ceil(low_y - 0.5))
+            end_y = min(height, math.ceil(high_y - 0.5))
+            if end_y <= first_y:
+                continue
+
+            slope = (high_x - low_x) / (high_y - low_y)
+            first_scan_y = first_y + 0.5
+            first_x = low_x + (first_scan_y - low_y) * slope
+            edge_table.setdefault(first_y, []).append((first_x, slope, end_y))
+            y_min = min(y_min, first_y)
+            y_max = max(y_max, end_y)
+
+        if y_max <= y_min:
+            return
+
+        active_edges: list[list[float | int]] = []
         rgba = bytes(color)
-        for y in range(y_min, y_max + 1):
-            scan_y = y + 0.5
-            intersections: list[float] = []
-            previous = points[-1]
-            for current in points:
-                x1, y1 = previous
-                x2, y2 = current
-                if (y1 <= scan_y < y2) or (y2 <= scan_y < y1):
-                    intersections.append(x1 + (scan_y - y1) * (x2 - x1) / (y2 - y1))
-                previous = current
-            intersections.sort()
-            row = y * width * 4
-            for index in range(0, len(intersections) - 1, 2):
-                start_x = max(0, math.ceil(intersections[index] - 0.5))
-                end_x = min(width, math.ceil(intersections[index + 1] - 0.5))
+        for y in range(y_min, y_max):
+            for first_x, slope, end_y in edge_table.get(y, []):
+                active_edges.append([first_x, slope, end_y])
+
+            active_edges = [edge for edge in active_edges if int(edge[2]) > y]
+            if not active_edges:
+                continue
+
+            active_edges.sort(key=lambda edge: float(edge[0]))
+            row_offset = y * width * 4
+            for index in range(0, len(active_edges) - 1, 2):
+                start_x = max(0, math.ceil(float(active_edges[index][0]) - 0.5))
+                end_x = min(width, math.ceil(float(active_edges[index + 1][0]) - 0.5))
                 if end_x > start_x:
-                    start, end = row + start_x * 4, row + end_x * 4
+                    start = row_offset + start_x * 4
+                    end = row_offset + end_x * 4
                     pixels[start:end] = rgba * (end_x - start_x)
 
+            for edge in active_edges:
+                edge[0] = float(edge[0]) + float(edge[1])
     def draw_line(ring: list[list[float]], color: tuple[int, int, int, int]) -> None:
         points = pixel_ring(ring)
         if len(points) < 2:
