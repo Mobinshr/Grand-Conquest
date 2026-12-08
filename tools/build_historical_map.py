@@ -126,33 +126,49 @@ def stable_id(name: str, gwcode: Any) -> str:
 
 
 def project(lon: float, lat: float) -> tuple[float, float]:
+    """Project longitude/latitude or EPSG:3857 coordinates to a 2:1 world map."""
     if abs(lon) > 180.0 or abs(lat) > 90.0:
         radius = 6378137.0
         lon = math.degrees(lon / radius)
-        lat = math.degrees(2.0 * math.atan(math.exp(lat / radius)) - math.pi / 2.0)
-    lat = max(-MAX_MERCATOR_LAT, min(MAX_MERCATOR_LAT, lat))
-    sin_lat = math.sin(math.radians(lat))
+        mercator_y = max(-math.pi, min(math.pi, lat / radius))
+        lat = math.degrees(2.0 * math.atan(math.exp(mercator_y)) - math.pi / 2.0)
+
+    lat = max(-90.0, min(90.0, lat))
     x = (lon + 180.0) / 360.0 * WIDTH
-    y = (0.5 - math.log((1.0 + sin_lat) / (1.0 - sin_lat)) / (4.0 * math.pi)) * HEIGHT
+    y = (90.0 - lat) / 180.0 * HEIGHT
     return x, y
 
 
 def unwrap_ring(raw: list[list[float]]) -> list[tuple[float, float]]:
-    """Project ArcGIS Web-Mercator coordinates into the 1000x500 game map."""
-    points: list[tuple[float, float]] = []
-    world_half = 20037508.342789244
+    """Convert EPSG:3857 rings to equirectangular map space and unwrap the dateline."""
+    radius = 6378137.0
+    world_half = math.pi * radius
     world_width = world_half * 2.0
+    points: list[tuple[float, float]] = []
+
     for coordinate in raw:
         if not isinstance(coordinate, (list, tuple)) or len(coordinate) < 2:
             continue
+
         x_m = float(coordinate[0])
-        y_m = float(coordinate[1])
-        x = (x_m + world_half) / world_width * WIDTH
-        y = (world_half - y_m) / world_width * HEIGHT
+        y_m = max(-world_half, min(world_half, float(coordinate[1])))
+        x = ((x_m + world_half) % world_width) / world_width * WIDTH
+        if points:
+            previous_x = points[-1][0]
+            while x - previous_x > WIDTH * 0.5:
+                x -= WIDTH
+            while x - previous_x < -WIDTH * 0.5:
+                x += WIDTH
+
+        latitude = math.degrees(
+            2.0 * math.atan(math.exp(y_m / radius)) - math.pi / 2.0
+        )
+        y = (90.0 - latitude) / 180.0 * HEIGHT
         points.append((x, y))
-    # Shapely closes rings itself. Keeping the last point distinct here avoids
-    # a duplicate vertex in Godot's draw_colored_polygon triangulation.
-    if len(points) > 1 and points[0] == points[-1]:
+
+    # GeoJSON rings repeat their first coordinate at the end. Shapely closes
+    # rings itself, so drop the duplicate while preserving the unwrapped path.
+    if len(points) > 1 and math.dist(points[0], points[-1]) < 1e-8:
         points.pop()
     return points
 
