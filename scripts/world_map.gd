@@ -8,7 +8,7 @@ signal special_force_selected(force_type: String, force_id: String)
 signal special_force_destination_tapped(map_position: Vector2)
 
 const MAP_SIZE := Vector2(1000.0, 500.0)
-const MAX_MAP_ZOOM: float = 12.0
+const MAX_MAP_ZOOM: float = 24.0
 const PROVINCE_DETAIL_ZOOM: float = 2.0
 const PROVINCE_GRID_SIZE: float = 50.0
 const PROVINCE_GRID_COLUMNS: int = 20
@@ -20,6 +20,7 @@ const OCEAN_COLOR := Color("#091827")
 
 var _countries: Array = []
 var _prepared_country_shapes: Array = []
+var _occupied_country_shapes: Array = []
 var _country_shape_lookup: Dictionary = {}
 var _country_map_texture: Texture2D
 var _country_colors: Dictionary = {}
@@ -133,6 +134,11 @@ func set_countries(value: Array) -> void:
 
 func set_country_controllers(value: Dictionary) -> void:
     _country_controllers = value.duplicate(true)
+    _occupied_country_shapes.clear()
+    for shape in _prepared_country_shapes:
+        var country_id := str(shape.get("id", ""))
+        if str(_country_controllers.get(country_id, country_id)) != country_id:
+            _occupied_country_shapes.append(shape)
     queue_redraw()
 
 
@@ -624,37 +630,29 @@ func _draw_country_fills() -> void:
         draw_set_transform(_map_draw_origin(wrap_offset), 0.0, Vector2.ONE * scale)
 
         if _country_map_texture != null:
-            # One pre-rendered 4K atlas replaces thousands of per-frame polygon
-            # draw calls. The texture contains only land, so ocean overlays remain visible.
+            # The atlas is the authoritative country layer at every zoom level.
+            # Do not repaint thousands of concave country polygons on the CPU:
+            # the old vector overlay caused frame spikes and visual overlap.
             draw_texture_rect(_country_map_texture, Rect2(Vector2.ZERO, MAP_SIZE), false)
 
-            # At close zoom levels, redraw only the visible country fragments
-            # from vectors so coastlines remain crisp beyond the atlas resolution.
-            if _zoom >= 2.5 and not _is_camera_interacting():
-                for shape in _prepared_country_shapes:
-                    var country_id := str(shape.get("id", ""))
-                    var controller_id := str(_country_controllers.get(country_id, country_id))
-                    var fill: Color = _country_colors.get(country_id, Color("#71869a"))
-                    if controller_id != country_id:
-                        fill = _country_color(controller_id).darkened(0.05)
-                    if country_id == selected_country_id:
-                        fill = fill.lightened(0.14)
-
-                    for polygon_data in shape.get("polygons", []):
-                        if not _polygon_is_visible(
-                            polygon_data.get("bounds", Rect2()),
-                            wrap_offset,
-                            visible_map_rect
-                        ):
-                            continue
-                        var outer: PackedVector2Array = polygon_data.get("outer", PackedVector2Array())
-                        if outer.size() >= 3:
-                            draw_colored_polygon(outer, fill)
-                            for hole in polygon_data.get("holes", []):
-                                if hole is PackedVector2Array and hole.size() >= 3:
-                                    draw_colored_polygon(hole, OCEAN_COLOR)
+            # Only countries whose controller changed need a dynamic overlay.
+            for shape in _occupied_country_shapes:
+                var country_id := str(shape.get("id", ""))
+                var controller_id := str(_country_controllers.get(country_id, country_id))
+                var occupying_fill := _country_color(controller_id)
+                occupying_fill.a = 0.34
+                for polygon_data in shape.get("polygons", []):
+                    if not _polygon_is_visible(
+                        polygon_data.get("bounds", Rect2()),
+                        wrap_offset,
+                        visible_map_rect
+                    ):
+                        continue
+                    var outer: PackedVector2Array = polygon_data.get("outer", PackedVector2Array())
+                    if outer.size() >= 3:
+                        draw_colored_polygon(outer, occupying_fill)
         else:
-            # Safe fallback for editor sessions before the historical atlas is generated.
+            # Editor fallback only. Release builds always generate and import the atlas.
             for shape in _prepared_country_shapes:
                 var country_id := str(shape.get("id", ""))
                 var controller_id := str(_country_controllers.get(country_id, country_id))
@@ -678,35 +676,10 @@ func _draw_country_fills() -> void:
                             if hole is PackedVector2Array and hole.size() >= 3:
                                 draw_colored_polygon(hole, OCEAN_COLOR)
 
-        # Only occupied countries need a dynamic fill overlay. Normal country
-        # colors and boundaries are already baked into the static texture.
-        if _country_map_texture != null:
-            for shape in _prepared_country_shapes:
-                var country_id := str(shape.get("id", ""))
-                var controller_id := str(_country_controllers.get(country_id, country_id))
-                if controller_id == country_id:
-                    continue
-                var occupying_fill := _country_color(controller_id)
-                occupying_fill.a = 0.34
-                for polygon_data in shape.get("polygons", []):
-                    if not _polygon_is_visible(
-                        polygon_data.get("bounds", Rect2()),
-                        wrap_offset,
-                        visible_map_rect
-                    ):
-                        continue
-                    var outer: PackedVector2Array = polygon_data.get("outer", PackedVector2Array())
-                    if outer.size() >= 3:
-                        draw_colored_polygon(outer, occupying_fill)
-
-    draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
-
-
-
-func _draw_country_borders() -> void:
+    draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)\n\n\nfunc _draw_country_borders() -> void:
     var scale := maxf(_unit_scale(), 0.001)
     var visible_map_rect := _get_visible_map_rect()
-    var draw_all_borders := _country_map_texture == null or _zoom >= 2.5
+    var draw_all_borders := _country_map_texture == null
 
     for wrap_group in _cached_country_geometry:
         var wrap_offset := float(wrap_group.get("offset", 0.0))
@@ -930,9 +903,6 @@ func _draw_provinces() -> void:
             var occupying_color := _country_color(controller_id)
             occupying_color.a = 0.34
             draw_colored_polygon(polygon, occupying_color)
-
-        if not show_detail:
-            continue
 
         var border: PackedVector2Array = province_data.get(
             "closed_polygon",
@@ -1392,10 +1362,10 @@ func _pan(screen_delta: Vector2) -> void:
 
 func _handle_zoom_control_tap(screen_point: Vector2) -> bool:
     if _zoom_in_button_rect().has_point(screen_point):
-        zoom_by(1.35, size * 0.5)
+        zoom_by(1.55, size * 0.5)
         return true
     if _zoom_out_button_rect().has_point(screen_point):
-        zoom_by(0.74, size * 0.5)
+        zoom_by(0.68, size * 0.5)
         return true
     if _zoom_badge_rect().has_point(screen_point):
         reset_view()
