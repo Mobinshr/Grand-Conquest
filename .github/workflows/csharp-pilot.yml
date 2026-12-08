@@ -37,8 +37,12 @@ jobs:
           csharp: true
           export-templates: false
 
-      - name: Build C# pilot
-        run: dotnet build experiments/csharp-pilot/CSharpPilot.csproj --configuration Release
+      - name: Build C# pilot (Debug and Release)
+        shell: bash
+        run: |
+          set -euo pipefail
+          dotnet build experiments/csharp-pilot/CSharpPilot.csproj --configuration Debug
+          dotnet build experiments/csharp-pilot/CSharpPilot.csproj --configuration Release
 
       - name: Import and compile Godot project
         shell: bash
