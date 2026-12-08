@@ -305,48 +305,65 @@ def convert_feature(feature: dict[str, Any], seeds: dict[str, dict[str, Any]]) -
     world_clip = box(0.0, 0.0, WIDTH, HEIGHT)
     converted_polygons: list[dict[str, Any]] = []
     total_area = 0.0
+
     for source_polygon in source_polygons:
         if not source_polygon:
             continue
+
         outer_points = unwrap_ring(source_polygon[0])
         if len(outer_points) < 3:
             continue
-        hole_points = [
-            unwrap_ring(source_hole)
-            for source_hole in source_polygon[1:]
-        ]
-        hole_points = [ring for ring in hole_points if len(ring) >= 3]
+        outer_center_x = sum(point[0] for point in outer_points) / len(outer_points)
+
+        hole_points: list[list[tuple[float, float]]] = []
+        for source_hole in source_polygon[1:]:
+            hole = unwrap_ring(source_hole)
+            if len(hole) < 3:
+                continue
+            hole_center_x = sum(point[0] for point in hole) / len(hole)
+            shift_x = round((outer_center_x - hole_center_x) / WIDTH) * WIDTH
+            hole_points.append([(x + shift_x, y) for x, y in hole])
+
         try:
             polygon = Polygon(outer_points, hole_points)
             if not polygon.is_valid:
                 polygon = make_valid(polygon)
-            polygon = polygon.intersection(world_clip)
-            if not polygon.is_valid:
-                polygon = make_valid(polygon)
-            polygon = polygon.simplify(
-                SIMPLIFY_TOLERANCE,
-                preserve_topology=True
-            )
+
+            # Split dateline-crossing geometry into clean fragments on the
+            # left and right map edges instead of drawing it across the world.
+            for world_shift in (-WIDTH, 0.0, WIDTH):
+                candidate = translate(polygon, xoff=world_shift)
+                clipped = candidate.intersection(world_clip)
+                if clipped.is_empty:
+                    continue
+                if not clipped.is_valid:
+                    clipped = make_valid(clipped)
+                clean_geometry = clipped.simplify(
+                    SIMPLIFY_TOLERANCE,
+                    preserve_topology=True
+                )
+                if not clean_geometry.is_valid:
+                    clean_geometry = make_valid(clean_geometry)
+
+                for clean_polygon in iter_polygons(clean_geometry):
+                    if clean_polygon.area < 0.025:
+                        continue
+                    outer = ring_to_json(clean_polygon.exterior)
+                    if len(outer) < 3:
+                        continue
+                    holes = [
+                        ring_to_json(interior)
+                        for interior in clean_polygon.interiors
+                        if len(interior.coords) >= 4
+                    ]
+                    converted_polygons.append({"outer": outer, "holes": holes})
+                    total_area += clean_polygon.area
         except Exception as error:
             print(
                 f"Skipping invalid polygon for {source_name}: {error}",
                 file=sys.stderr,
             )
             continue
-
-        for clean_polygon in iter_polygons(polygon):
-            if clean_polygon.area < 0.025:
-                continue
-            outer = ring_to_json(clean_polygon.exterior)
-            if len(outer) < 3:
-                continue
-            holes = [
-                ring_to_json(interior)
-                for interior in clean_polygon.interiors
-                if len(interior.coords) >= 4
-            ]
-            converted_polygons.append({"outer": outer, "holes": holes})
-            total_area += clean_polygon.area
 
     if not converted_polygons:
         return None
@@ -384,6 +401,7 @@ def convert_feature(feature: dict[str, Any], seeds: dict[str, dict[str, Any]]) -
         "polygons": converted_polygons,
     }
 
+
 def _convert_features(
     source_features: list[dict[str, Any]],
     seeds: dict[str, dict[str, Any]],
@@ -410,6 +428,52 @@ def _convert_features(
         key=lambda item: float(item.get("area", 0.0)),
         reverse=True,
     )
+
+
+def build_country_map_image(
+    countries: list[dict[str, Any]],
+    output_path: Path = OUTPUT_MAP_IMAGE,
+) -> None:
+    """Rasterize static country fills and national borders into a GPU-friendly atlas."""
+    image = Image.new("RGBA", (MAP_IMAGE_WIDTH, MAP_IMAGE_HEIGHT), (0, 0, 0, 0))
+    drawing = ImageDraw.Draw(image, "RGBA")
+
+    def pixel_ring(ring: list[list[float]]) -> list[tuple[int, int]]:
+        return [
+            (
+                max(0, min(MAP_IMAGE_WIDTH, round(float(point[0]) * MAP_IMAGE_SCALE))),
+                max(0, min(MAP_IMAGE_HEIGHT, round(float(point[1]) * MAP_IMAGE_SCALE))),
+            )
+            for point in ring
+        ]
+
+    for country in countries:
+        try:
+            red, green, blue = ImageColor.getrgb(str(country.get("color", "#71869a")))
+        except ValueError:
+            red, green, blue = (113, 134, 154)
+        fill = (red, green, blue, 255)
+        for polygon in country.get("polygons", []):
+            outer = pixel_ring(polygon.get("outer", []))
+            if len(outer) < 3:
+                continue
+            drawing.polygon(outer, fill=fill)
+            for raw_hole in polygon.get("holes", []):
+                hole = pixel_ring(raw_hole)
+                if len(hole) >= 3:
+                    drawing.polygon(hole, fill=(0, 0, 0, 0))
+
+    # Redraw all boundaries after fills so neighboring polygons cannot cover them.
+    border = (9, 24, 39, 238)
+    border_width = max(2, round(MAP_IMAGE_SCALE * 0.9))
+    for country in countries:
+        for polygon in country.get("polygons", []):
+            outer = pixel_ring(polygon.get("outer", []))
+            if len(outer) >= 3:
+                drawing.line(outer + [outer[0]], fill=border, width=border_width, joint="curve")
+
+    output_path.parent.mkdir(parents=True, exist_ok=True)
+    image.save(output_path, format="PNG", optimize=True, compress_level=9)
 
 
 def build(map_date: str) -> dict[str, Any]:
@@ -456,7 +520,7 @@ def build(map_date: str) -> dict[str, Any]:
         "scenario_date": map_date,
         "boundary_date": boundary_date,
         "historical_note": historical_note,
-        "projection": "Web Mercator (world wrap at the antimeridian)",
+        "projection": "Equirectangular (longitude/latitude; antimeridian split)",
         "source": "CShapes 2.0",
         "source_url": OFFICIAL_SOURCE,
         "citation": CITATION,
@@ -478,10 +542,16 @@ def main() -> int:
         with OUTPUT_FILE.open("w", encoding="utf-8") as file:
             json.dump(payload, file, ensure_ascii=False, separators=(",", ":"))
         size_kb = OUTPUT_FILE.stat().st_size / 1024.0
+        build_country_map_image(payload["countries"])
+        image_kb = OUTPUT_MAP_IMAGE.stat().st_size / 1024.0
         print(
             f"Built data/world_1939.json: {payload['country_count']} countries, "
             f"{size_kb:.1f} KiB, boundary snapshot {payload['boundary_date']} "
             f"for scenario {args.date}."
+        )
+        print(
+            f"Built data/world_1939_map.png: {MAP_IMAGE_WIDTH}x{MAP_IMAGE_HEIGHT}, "
+            f"{image_kb:.1f} KiB."
         )
         print(payload["historical_note"])
         print("Resolved major countries:", ", ".join(
