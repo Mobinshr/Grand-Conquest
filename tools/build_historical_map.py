@@ -704,17 +704,13 @@ def main() -> int:
     try:
         payload = None
         if OUTPUT_FILE.exists() and not args.refresh:
-            try:
-                cached_payload = json.loads(OUTPUT_FILE.read_text(encoding="utf-8"))
-                if cached_payload.get("scenario_date") == args.date:
-                    payload = cached_payload
-                    print(
-                        f"Using pinned local CShapes snapshot: "
-                        f"{len(payload.get('countries', []))} countries for {args.date}.",
-                        flush=True,
-                    )
-            except (OSError, json.JSONDecodeError, AttributeError, TypeError):
-                payload = None
+            payload = json.loads(OUTPUT_FILE.read_text(encoding="utf-8"))
+            print(
+                f"Using pinned local CShapes snapshot: "
+                f"{len(payload.get('countries', []))} countries "
+                f"(scenario {payload.get('scenario_date')}).",
+                flush=True,
+            )
 
         if payload is None:
             payload = build(args.date)
