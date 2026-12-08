@@ -179,6 +179,15 @@ jobs:
       - name: Build historical September 1939 world map
         run: python3 tools/build_historical_map.py
 
+      - name: Upload generated world map atlas for visual QA
+        if: github.event_name == 'pull_request'
+        uses: actions/upload-artifact@v4
+        with:
+          name: Grand-Conquest-PR-${{ github.event.pull_request.number }}-Map-Atlas
+          path: data/world_1939_map.png
+          if-no-files-found: error
+          retention-days: 7
+
       - name: Import Godot project resources
         run: timeout 90s godot --headless --editor --path . --quit
 
