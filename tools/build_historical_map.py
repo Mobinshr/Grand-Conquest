@@ -518,10 +518,24 @@ def build_country_map_image(
             points.append((round(x), round(y)))
         return points
 
+    def parse_fill_color(value: Any) -> tuple[int, int, int, int]:
+        raw = str(value).strip().lstrip("#")
+        try:
+            if len(raw) != 6:
+                raise ValueError("expected six hexadecimal digits")
+            return (
+                int(raw[0:2], 16),
+                int(raw[2:4], 16),
+                int(raw[4:6], 16),
+                255,
+            )
+        except ValueError:
+            return (113, 134, 154, 255)
+
     # Countries are already sorted from larger to smaller area, so islands and
     # small states are painted after their surrounding landmasses.
     for country in countries:
-        fill = parse_color(country.get("color", "#71869a"))
+        fill = parse_fill_color(country.get("color", "#71869a"))
         for polygon_data in country.get("polygons", []):
             outer = pixel_ring(polygon_data.get("outer", []))
             if len(outer) < 3:
