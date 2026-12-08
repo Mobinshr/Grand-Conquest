@@ -78,6 +78,29 @@ class HistoricalMapGeometryTests(unittest.TestCase):
         self.assertEqual(hole_count, 1)
         self.assertGreater(country["area"], 0.0)
 
+
+    def test_known_historical_country_names_are_localized(self) -> None:
+        outer = [
+            web_mercator(-10.0, 10.0),
+            web_mercator(10.0, 10.0),
+            web_mercator(10.0, -10.0),
+            web_mercator(-10.0, -10.0),
+            web_mercator(-10.0, 10.0),
+        ]
+        feature = {
+            "properties": {
+                "cntry_name": "Afghanistan",
+                "gwcode": 700,
+                "caplong": 69.2,
+                "caplat": 34.5,
+            },
+            "geometry": {"type": "Polygon", "coordinates": [outer]},
+        }
+        country = builder.convert_feature(feature, {})
+        self.assertIsNotNone(country)
+        self.assertEqual(country["name"], "افغانستان")
+        self.assertEqual(country["short"], "افغانستان")
+
     def test_map_atlas_preserves_land_and_transparent_ocean(self) -> None:
         self.assertEqual(
             (builder.MAP_IMAGE_WIDTH, builder.MAP_IMAGE_HEIGHT),
