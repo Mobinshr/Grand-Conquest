@@ -41,14 +41,14 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          dotnet build experiments/csharp-pilot/CSharpPilot.csproj --configuration Debug
-          dotnet build experiments/csharp-pilot/CSharpPilot.csproj --configuration Release
+          dotnet build experiments/csharp-pilot/CSharpPilot.sln --configuration Debug
+          dotnet build experiments/csharp-pilot/CSharpPilot.sln --configuration Release
 
       - name: Import and compile Godot project
         shell: bash
         run: |
           set -euo pipefail
-          timeout 120s godot --headless --path experiments/csharp-pilot --editor --quit 2>&1 | tee /tmp/csharp-pilot-import.log
+          timeout 120s godot --headless --path experiments/csharp-pilot --editor --build-solutions --quit 2>&1 | tee /tmp/csharp-pilot-import.log
           if grep -Eq "SCRIPT ERROR:|Parse Error:|Compile Error:|ERROR:" /tmp/csharp-pilot-import.log; then
             echo "Godot C# project import reported errors."
             exit 1
