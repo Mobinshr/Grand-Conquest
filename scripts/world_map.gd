@@ -259,20 +259,29 @@ func _draw() -> void:
         return
 
     _ensure_render_geometry_cache()
+    var camera_interacting := _is_camera_interacting()
     _draw_ocean_atmosphere()
-    _draw_graticule()
-    _draw_ocean_currents()
-    _draw_ocean_labels()
+    # During touch movement, render only the essential map layer. Decorative
+    # grids, labels, borders and unit details return as soon as the gesture ends.
+    if not camera_interacting:
+        _draw_graticule()
+        _draw_ocean_currents()
+        _draw_ocean_labels()
     _draw_country_fills()
-    _draw_country_borders()
-    _draw_country_labels()
-    _draw_provinces()
-    if show_frontlines:
-        _draw_frontlines()
-    if show_unit_markers:
-        _draw_armies()
-        _draw_air_naval_forces()
+    if not camera_interacting:
+        _draw_country_borders()
+        _draw_country_labels()
+        _draw_provinces()
+        if show_frontlines:
+            _draw_frontlines()
+        if show_unit_markers:
+            _draw_armies()
+            _draw_air_naval_forces()
     _draw_cartography_hud()
+
+
+func _is_camera_interacting() -> bool:
+    return _dragging or _touch_gesture_active
 
 
 
@@ -621,7 +630,7 @@ func _draw_country_fills() -> void:
 
             # At close zoom levels, redraw only the visible country fragments
             # from vectors so coastlines remain crisp beyond the atlas resolution.
-            if _zoom >= 2.5:
+            if _zoom >= 2.5 and not _is_camera_interacting():
                 for shape in _prepared_country_shapes:
                     var country_id := str(shape.get("id", ""))
                     var controller_id := str(_country_controllers.get(country_id, country_id))
@@ -1249,6 +1258,7 @@ func _gui_input(event: InputEvent) -> void:
                 _dragging = false
                 if _drag_distance < 8.0:
                     _handle_map_tap(event.position)
+                queue_redraw()
             accept_event()
 
     elif event is InputEventMouseMotion and _dragging:
@@ -1310,6 +1320,7 @@ func _handle_screen_touch(event: InputEventScreenTouch) -> void:
         _dragging = false
         _touch_gesture_active = false
         _pinch_distance = 0.0
+    queue_redraw()
 
 
 func _handle_screen_drag(event: InputEventScreenDrag) -> void:
