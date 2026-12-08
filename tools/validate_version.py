@@ -64,6 +64,7 @@ required_settings = [
     '"show_frontlines"',
     '"show_unit_markers"',
     '"battle_notifications"',
+    '"show_fps"',
 ]
 for setting in required_settings:
     if setting not in settings_script:
@@ -84,4 +85,9 @@ if "_prepared_country_shapes" not in map_script or "_polygon_is_visible" not in 
 if "VISUAL_UPDATE_INTERVAL" not in army_script or "VISUAL_UPDATE_INTERVAL" not in air_naval_script:
     raise SystemExit("Moving unit map updates must be throttled for mobile performance")
 
-print(f"Grand Conquest version metadata is consistent: {project_version} (versionCode {export_code}); fullscreen layout, optimized map rendering, mobile update throttling and ten settings are present.")
+if '"FPS: %d"' not in main_script or '"FPSCounter"' not in main_script:
+    raise SystemExit("The in-game FPS monitor must be available.")
+if "_is_camera_interacting" not in map_script:
+    raise SystemExit("Map dragging must use the lightweight interaction render path.")
+
+print(f"Grand Conquest version metadata is consistent: {project_version} (versionCode {export_code}); FPS monitor, optimized map interaction, fullscreen layout and eleven settings are present.")
