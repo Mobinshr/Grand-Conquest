@@ -706,18 +706,12 @@ def main() -> int:
         if OUTPUT_FILE.exists() and not args.refresh:
             try:
                 cached_payload = json.loads(OUTPUT_FILE.read_text(encoding="utf-8"))
-                cached_countries = cached_payload.get("countries", [])
-                cached_ids = {str(country.get("id", "")) for country in cached_countries}
-                if (
-                    cached_payload.get("scenario_date") == args.date
-                    and cached_payload.get("source") == "CShapes 2.0"
-                    and len(cached_countries) >= 40
-                    and {"GER", "POL"}.issubset(cached_ids)
-                ):
+                if cached_payload.get("scenario_date") == args.date:
                     payload = cached_payload
                     print(
-                        f"Using pinned CShapes 2.0 snapshot: "
-                        f"{len(cached_countries)} countries for {args.date}."
+                        f"Using pinned local CShapes snapshot: "
+                        f"{len(payload.get('countries', []))} countries for {args.date}.",
+                        flush=True,
                     )
             except (OSError, json.JSONDecodeError, AttributeError, TypeError):
                 payload = None
