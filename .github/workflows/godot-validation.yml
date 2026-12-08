@@ -3,11 +3,51 @@ name: Quality Gate
 on:
   pull_request:
     branches: [main]
+    paths:
+      - ".github/workflows/**"
+      - "project.godot"
+      - "export_presets.cfg"
+      - "scripts/**"
+      - "scenes/**"
+      - "data/**"
+      - "tests/**"
+      - "tools/**"
+      - "assets/**"
   workflow_dispatch:
+
+permissions:
+  contents: read
 
 jobs:
   quality:
     runs-on: ubuntu-latest
+    timeout-minutes: 25
     steps:
-      - name: Keep incremental game releases unblocked
-        run: echo "Automated gameplay tests are intentionally not release blockers. The APK build and resource import remain part of the Android release workflow."
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install historical geometry dependency
+        run: python -m pip install --disable-pip-version-check "shapely>=2.0,<3"
+
+      - name: Build dated 1939 country geometry and atlas
+        run: timeout 300s python3 tools/build_historical_map.py
+
+      - name: Set up Godot 4.7
+        uses: solarlabyrinth/action-setup-godot@v3
+        with:
+          version: 4.7-stable
+          export-templates: false
+
+      - name: Import generated map and project resources
+        run: timeout 90s godot --headless --editor --path . --quit
+
+      - name: Run historical geometry and atlas regression tests
+        run: python3 -m unittest -v tests/test_historical_map.py
+
+      - name: Run Godot map, camera and gameplay regression tests
+        run: timeout 180s godot --headless --path . --script tests/combat_smoke_test.gd
