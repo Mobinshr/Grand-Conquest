@@ -17,6 +17,22 @@ on:
       - "CHANGELOG.md"
       - "assets/**"
       - "QUALITY.md"
+  pull_request:
+    branches: [main]
+    paths:
+      - ".github/workflows/android-apk.yml"
+      - "project.godot"
+      - "export_presets.cfg"
+      - "scripts/**"
+      - "scenes/**"
+      - "data/**"
+      - "tests/**"
+      - "tools/**"
+      - "DATA_SOURCES.md"
+      - "README.md"
+      - "CHANGELOG.md"
+      - "assets/**"
+      - "QUALITY.md"
   workflow_dispatch:
 
 permissions:
@@ -269,12 +285,13 @@ jobs:
       - name: Upload APK workflow artifact
         uses: actions/upload-artifact@v4
         with:
-          name: Grand-Conquest-${{ steps.app_version.outputs.tag }}-Android-APK
+          name: ${{ github.event_name == 'pull_request' && format('Grand-Conquest-PR-{0}-Android-APK', github.event.pull_request.number) || format('Grand-Conquest-{0}-Android-APK', steps.app_version.outputs.tag) }}
           path: build/${{ steps.app_version.outputs.apk_name }}
           if-no-files-found: error
           retention-days: 30
 
       - name: Convert previous prereleases into regular releases
+        if: github.event_name != 'pull_request'
         env:
           GH_TOKEN: ${{ github.token }}
         shell: bash
@@ -287,6 +304,7 @@ jobs:
           done < <(gh api --paginate --jq '.[].id' "repos/${GITHUB_REPOSITORY}/releases?per_page=100")
 
       - name: Publish APK GitHub Release
+        if: github.event_name != 'pull_request'
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ steps.app_version.outputs.tag }}
@@ -307,6 +325,7 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Remove legacy APK filename from this release
+        if: github.event_name != 'pull_request'
         env:
           GH_TOKEN: ${{ github.token }}
           RELEASE_TAG: ${{ steps.app_version.outputs.tag }}
