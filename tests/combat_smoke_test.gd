@@ -284,6 +284,14 @@ func _run_tests() -> void:
     var country_data = JSON.parse_string(country_file.get_as_text())
     assert(country_data is Dictionary, "Country seed data must be valid JSON.")
 
+    var atlas_resource := ResourceLoader.load("res://data/world_1939_map.png")
+    assert(
+        atlas_resource is Texture2D
+        and atlas_resource.get_width() == 4096
+        and atlas_resource.get_height() == 2048,
+        "The generated 4K historical country atlas must be imported before gameplay starts."
+    )
+
     var historical_file := FileAccess.open("res://data/world_1939.json", FileAccess.READ)
     assert(historical_file != null, "The dated historical world map must be generated before tests.")
     var historical_data = JSON.parse_string(historical_file.get_as_text())
