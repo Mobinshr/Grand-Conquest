@@ -2,11 +2,11 @@ from __future__ import annotations
 
 import math
 import sys
+import struct
 import tempfile
 import unittest
+import zlib
 from pathlib import Path
-
-from PIL import Image
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
@@ -91,10 +91,26 @@ class HistoricalMapGeometryTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             output = Path(directory) / "map.png"
             builder.build_country_map_image([country], output)
-            with Image.open(output) as image:
-                self.assertEqual(image.size, (4096, 2048))
-                self.assertEqual(image.getpixel((4080, 1024)), (255, 0, 0, 255))
-                self.assertEqual(image.getpixel((2048, 1024))[3], 0)
+            png = output.read_bytes()
+            self.assertEqual(png[:8], b"\\x89PNG\\r\\n\\x1a\\n")
+            width, height, depth, color_type = struct.unpack(">IIBB", png[16:26])
+            self.assertEqual((width, height, depth, color_type), (4096, 2048, 8, 6))
+            chunks = []
+            cursor = 8
+            while cursor < len(png):
+                length = struct.unpack(">I", png[cursor:cursor + 4])[0]
+                chunk_type = png[cursor + 4:cursor + 8]
+                chunks.append(png[cursor + 8:cursor + 8 + length] if chunk_type == b"IDAT" else b"")
+                cursor += 12 + length
+                if chunk_type == b"IEND":
+                    break
+            raw = zlib.decompress(b"".join(chunks))
+            stride = width * 4 + 1
+            def pixel(x: int, y: int) -> tuple[int, int, int, int]:
+                offset = y * stride + 1 + x * 4
+                return tuple(raw[offset:offset + 4])
+            self.assertEqual(pixel(4000, 1024), (255, 0, 0, 255))
+            self.assertEqual(pixel(2048, 1024)[3], 0)
 
 
 if __name__ == "__main__":
