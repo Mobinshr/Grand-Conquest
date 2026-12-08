@@ -86,6 +86,12 @@ if "if not show_detail:" in map_script:
     raise SystemExit("World map references the undefined show_detail variable")
 if '"points": hole' not in map_script or 'hole_data.get(' not in map_script:
     raise SystemExit("Country polygon holes must be stored and rendered using their prepared points")
+for coordinate_file in ("countries.json", "provinces.json", "armies.json", "air_naval.json"):
+    coordinate_path = ROOT / "data" / coordinate_file
+    with coordinate_path.open("r", encoding="utf-8") as handle:
+        coordinate_data = json.load(handle)
+    if coordinate_data.get("coordinate_system") != "equirectangular-1000x500":
+        raise SystemExit(f"{coordinate_file} must use the shared equirectangular 1000x500 map coordinate system")
 if "VISUAL_UPDATE_INTERVAL" not in army_script or "VISUAL_UPDATE_INTERVAL" not in air_naval_script:
     raise SystemExit("Moving unit map updates must be throttled for mobile performance")
 
