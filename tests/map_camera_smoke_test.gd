@@ -3,8 +3,22 @@ extends SceneTree
 const WorldMap = preload("res://scripts/world_map.gd")
 
 
+var _watchdog: Timer
+
+
 func _initialize() -> void:
+    _watchdog = Timer.new()
+    _watchdog.one_shot = true
+    _watchdog.wait_time = 45.0
+    _watchdog.timeout.connect(_on_watchdog_timeout)
+    root.add_child(_watchdog)
+    _watchdog.start()
     call_deferred("_run_tests")
+
+
+func _on_watchdog_timeout() -> void:
+    push_error("Map camera smoke test did not complete within 45 seconds.")
+    quit(1)
 
 
 func _run_tests() -> void:
@@ -185,4 +199,6 @@ func _run_tests() -> void:
     map_camera_test.free()
 
     print("Map camera smoke tests passed: atlas, geometry cache, 24x zoom, anchored zoom, edge clamping and pinch.")
+    _watchdog.stop()
+    _watchdog.queue_free()
     quit(0)
