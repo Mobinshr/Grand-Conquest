@@ -266,39 +266,68 @@ def fetch_features(map_date: str) -> list[dict[str, Any]]:
         f"gwsdate <= date '{map_date}' AND "
         f"(gwedate >= date '{map_date}' OR gwedate IS NULL)"
     )
-    params = {
-        "where": where,
-        "outFields": "FID,cntry_name,area,capname,caplong,caplat,gwcode,gwsdate,gwedate",
-        "returnGeometry": "true",
-        "outSR": "3857",
-        "geometryPrecision": "2",
-        # Ask ArcGIS to simplify server-side before transferring the global
-        # historical polygons. The old unsimplified response can exceed CI
-        # timeouts even though the game only needs a 4K map atlas.
-        "maxAllowableOffset": "5000",
-        "resultRecordCount": "2000",
-        "f": "geojson",
+    headers = {
+        "User-Agent": "GrandConquest-HistoricalMapBuilder/0.6.0",
+        "Accept": "application/geo+json, application/json",
     }
-    url = FEATURE_SERVER + "?" + urllib.parse.urlencode(params)
-    request = urllib.request.Request(
-        url,
-        headers={
-            "User-Agent": "GrandConquest-HistoricalMapBuilder/0.6.0",
-            "Accept": "application/geo+json, application/json",
-        },
-    )
-    with urllib.request.urlopen(request, timeout=120) as response:
-        payload = json.loads(response.read().decode("utf-8-sig"))
-    if isinstance(payload, dict) and payload.get("error"):
-        raise RuntimeError(f"ArcGIS query failed: {payload['error']}")
-    features = payload.get("features", []) if isinstance(payload, dict) else []
-    if not features:
+
+    # Fetch IDs first, then request geometry in small batches. A single
+    # world-sized GeoJSON response repeatedly timed out in CI before the game
+    # could even import the map. Batched requests cap response size and allow
+    # ArcGIS to simplify each polygon before it is transferred.
+    id_params = {
+        "where": where,
+        "returnIdsOnly": "true",
+        "f": "json",
+    }
+    id_url = FEATURE_SERVER + "?" + urllib.parse.urlencode(id_params)
+    id_request = urllib.request.Request(id_url, headers=headers)
+    with urllib.request.urlopen(id_request, timeout=60) as response:
+        id_payload = json.loads(response.read().decode("utf-8-sig"))
+
+    if isinstance(id_payload, dict) and id_payload.get("error"):
+        raise RuntimeError(f"ArcGIS ID query failed: {id_payload['error']}")
+    object_ids = id_payload.get("objectIds", []) if isinstance(id_payload, dict) else []
+    if not object_ids:
         raise RuntimeError(
-            "The historical boundary query returned no features. "
+            "The historical boundary query returned no feature IDs. "
             "The build refuses to replace it with a modern or approximate map."
         )
-    return features
 
+    batch_size = 25
+    features: list[dict[str, Any]] = []
+    print(
+        f"Fetching {len(object_ids)} dated CShapes features "
+        f"in batches of {batch_size}..."
+    )
+    for offset in range(0, len(object_ids), batch_size):
+        batch_ids = object_ids[offset:offset + batch_size]
+        params = {
+            "objectIds": ",".join(str(value) for value in batch_ids),
+            "outFields": "FID,cntry_name,area,capname,caplong,caplat,gwcode,gwsdate,gwedate",
+            "returnGeometry": "true",
+            "outSR": "3857",
+            "geometryPrecision": "2",
+            "maxAllowableOffset": "5000",
+            "f": "geojson",
+        }
+        url = FEATURE_SERVER + "?" + urllib.parse.urlencode(params)
+        request = urllib.request.Request(url, headers=headers)
+        with urllib.request.urlopen(request, timeout=60) as response:
+            payload = json.loads(response.read().decode("utf-8-sig"))
+
+        if isinstance(payload, dict) and payload.get("error"):
+            raise RuntimeError(f"ArcGIS geometry batch failed: {payload['error']}")
+        batch_features = payload.get("features", []) if isinstance(payload, dict) else []
+        if len(batch_features) != len(batch_ids):
+            raise RuntimeError(
+                f"ArcGIS returned {len(batch_features)} of {len(batch_ids)} "
+                f"requested country features in batch starting at {offset}."
+            )
+        features.extend(batch_features)
+        print(f"Fetched {len(features)} / {len(object_ids)} CShapes features.")
+
+    return features
 
 def load_seed() -> dict[str, dict[str, Any]]:
     if not SEED_FILE.exists():
