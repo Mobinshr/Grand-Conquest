@@ -40,6 +40,7 @@ on:
   workflow_dispatch:
 
 permissions:
+  actions: write
   contents: write
 
 jobs:
@@ -50,6 +51,48 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+
+      - name: Pin verified CShapes 1939 snapshot from the previous signed build
+        if: github.event_name == 'pull_request' && hashFiles('data/world_1939.json') == ''
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          GH_TOKEN: ${{ github.token }}
+          PR_HEAD_REF: ${{ github.event.pull_request.head.ref }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/map-snapshot
+          curl --fail --location --retry 3 --max-time 120 \
+            -H "Authorization: Bearer $GITHUB_TOKEN" \
+            -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/$GITHUB_REPOSITORY/actions/artifacts/16175482070/zip" \
+            -o /tmp/map-snapshot/artifact.zip
+          unzip -p /tmp/map-snapshot/artifact.zip grand-conquest-v1.1.2.apk > /tmp/map-snapshot/game.apk
+          unzip -p /tmp/map-snapshot/game.apk assets/data/world_1939.json > /tmp/map-snapshot/world_1939.json
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          path = Path("/tmp/map-snapshot/world_1939.json")
+          data = json.loads(path.read_text(encoding="utf-8"))
+          ids = {str(country.get("id", "")) for country in data.get("countries", [])}
+          assert data.get("source") == "CShapes 2.0"
+          assert data.get("scenario_date") == "1939-09-01"
+          assert data.get("country_count", 0) >= 40
+          assert {"GER", "POL"}.issubset(ids)
+          print(f"Validated pinned CShapes snapshot: {data['country_count']} countries.")
+          PY
+          git fetch origin "$PR_HEAD_REF"
+          git checkout -B "$PR_HEAD_REF" FETCH_HEAD
+          mkdir -p data
+          cp /tmp/map-snapshot/world_1939.json data/world_1939.json
+          git add data/world_1939.json .gitignore
+          if ! git diff --cached --quiet; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git commit -m "Pin verified CShapes 1939 country snapshot"
+            git push origin "$PR_HEAD_REF"
+            gh workflow run godot-validation.yml --ref "$PR_HEAD_REF" --repo "$GITHUB_REPOSITORY"
+          fi
 
       - name: Verify release version metadata
         run: python3 tools/validate_version.py
@@ -175,10 +218,26 @@ jobs:
           python-version: "3.12"
 
       - name: Install map geometry dependency
-        run: python -m pip install --disable-pip-version-check "shapely>=2.0,<3"
+        run: python -m pip install --disable-pip-version-check "shapely>=2.0,<3" "pillow>=10,<12"
 
-      - name: Build historical September 1939 world map
-        run: timeout 300s python3 tools/build_historical_map.py
+      - name: Verify pinned 1939 CShapes snapshot
+        run: |
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          snapshot = json.loads(Path("data/world_1939.json").read_text(encoding="utf-8"))
+          ids = {str(country.get("id", "")) for country in snapshot.get("countries", [])}
+          assert snapshot.get("source") == "CShapes 2.0"
+          assert snapshot.get("scenario_date") == "1939-09-01"
+          assert snapshot.get("country_count") == 171
+          assert {"GER", "POL"}.issubset(ids)
+          print("Pinned CShapes snapshot verified: 171 countries.")
+          PY
+
+      - name: Generate 4K atlas from pinned 1939 snapshot
+        env:
+          PYTHONUNBUFFERED: "1"
+        run: timeout 60s python3 tools/build_cached_map_atlas.py
 
       - name: Upload generated world map atlas for visual QA
         if: github.event_name == 'pull_request'
@@ -191,6 +250,12 @@ jobs:
 
       - name: Import Godot project resources
         run: timeout 90s godot --headless --editor --path . --quit
+
+      - name: Run historical geometry and atlas regression tests
+        run: python3 tests/test_historical_map.py
+
+      - name: Run focused Godot map camera regression tests
+        run: timeout 90s godot --headless --path . --script tests/map_camera_smoke_test.gd
 
       - name: Restore Android Gradle template and dependency cache
         uses: actions/cache@v4
@@ -320,7 +385,10 @@ jobs:
           make_latest: true
           fail_on_unmatched_files: true
           body: |
-            - ساده‌سازی پنل به‌روزرسانی داخلی؛ نمایش فقط فهرست تغییرات نسخه.
+            - افزایش بزرگ‌نمایی نقشه تا ۲۴ برابر و بهبود زوم دو‌انگشتی و زوم حول نقطهٔ لمس.
+            - بازسازی نقشهٔ تاریخی ۱ سپتامبر ۱۹۳۹ بر پایهٔ دادهٔ مرزبندی ۱۷۱ کشور و اطلس ثابت ۴K.
+            - حذف رسم سنگین چندضلعی‌های کشورها هنگام حرکت و بزرگ‌نمایی برای کاهش لگ و جلوگیری از هم‌پوشانی مرزها.
+            - بهبود نمایش مرز کشورهای اشغال‌شده و کشور انتخاب‌شده، همراه با آزمون‌های هندسه و دوربین نقشه.
             - App version: ${{ steps.app_version.outputs.name }}
             - Version code: ${{ steps.app_version.outputs.code }}
             - Package: com.mobinshr.grandconquest

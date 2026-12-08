@@ -1,13 +1,73 @@
 name: Quality Gate
 
+concurrency:
+  group: grand-conquest-quality-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
 on:
   pull_request:
     branches: [main]
+    paths:
+      - ".github/workflows/**"
+      - "project.godot"
+      - "export_presets.cfg"
+      - "scripts/**"
+      - "scenes/**"
+      - "data/**"
+      - "tests/**"
+      - "tools/**"
+      - "assets/**"
   workflow_dispatch:
+
+permissions:
+  contents: read
 
 jobs:
   quality:
     runs-on: ubuntu-latest
+    timeout-minutes: 25
     steps:
-      - name: Keep incremental game releases unblocked
-        run: echo "Automated gameplay tests are intentionally not release blockers. The APK build and resource import remain part of the Android release workflow."
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install historical geometry dependency
+        run: python -m pip install --disable-pip-version-check "shapely>=2.0,<3" "pillow>=10,<12"
+
+      - name: Verify pinned 1939 CShapes snapshot
+        run: |
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          snapshot = json.loads(Path("data/world_1939.json").read_text(encoding="utf-8"))
+          ids = {str(country.get("id", "")) for country in snapshot.get("countries", [])}
+          assert snapshot.get("source") == "CShapes 2.0"
+          assert snapshot.get("scenario_date") == "1939-09-01"
+          assert snapshot.get("country_count") == 171
+          assert {"GER", "POL"}.issubset(ids)
+          print("Pinned CShapes snapshot verified: 171 countries.")
+          PY
+
+      - name: Generate 4K atlas from pinned 1939 snapshot
+        env:
+          PYTHONUNBUFFERED: "1"
+        run: timeout 60s python3 tools/build_cached_map_atlas.py
+
+      - name: Set up Godot 4.7
+        uses: solarlabyrinth/action-setup-godot@v3
+        with:
+          version: 4.7-stable
+          export-templates: false
+
+      - name: Import generated map and project resources
+        run: timeout 90s godot --headless --editor --path . --quit
+
+      - name: Run historical geometry and atlas regression tests
+        run: python3 -m unittest -v tests/test_historical_map.py
+
+      - name: Run focused Godot map camera regression tests
+        run: timeout 90s godot --headless --path . --script tests/map_camera_smoke_test.gd
