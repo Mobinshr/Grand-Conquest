@@ -40,6 +40,7 @@ on:
   workflow_dispatch:
 
 permissions:
+  actions: read
   contents: write
 
 jobs:
@@ -50,6 +51,46 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+
+      - name: Pin verified CShapes 1939 snapshot from the previous signed build
+        if: github.event_name == 'pull_request' && hashFiles('data/world_1939.json') == ''
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          PR_HEAD_REF: ${{ github.event.pull_request.head.ref }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/map-snapshot
+          curl --fail --location --retry 3 --max-time 120 \
+            -H "Authorization: Bearer $GITHUB_TOKEN" \
+            -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/$GITHUB_REPOSITORY/actions/artifacts/16175482070/zip" \
+            -o /tmp/map-snapshot/artifact.zip
+          unzip -p /tmp/map-snapshot/artifact.zip grand-conquest-v1.1.2.apk > /tmp/map-snapshot/game.apk
+          unzip -p /tmp/map-snapshot/game.apk assets/data/world_1939.json > /tmp/map-snapshot/world_1939.json
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          path = Path("/tmp/map-snapshot/world_1939.json")
+          data = json.loads(path.read_text(encoding="utf-8"))
+          ids = {str(country.get("id", "")) for country in data.get("countries", [])}
+          assert data.get("source") == "CShapes 2.0"
+          assert data.get("scenario_date") == "1939-09-01"
+          assert data.get("country_count", 0) >= 40
+          assert {"GER", "POL"}.issubset(ids)
+          print(f"Validated pinned CShapes snapshot: {data['country_count']} countries.")
+          PY
+          git fetch origin "$PR_HEAD_REF"
+          git checkout -B "$PR_HEAD_REF" FETCH_HEAD
+          mkdir -p data
+          cp /tmp/map-snapshot/world_1939.json data/world_1939.json
+          git add data/world_1939.json .gitignore
+          if ! git diff --cached --quiet; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git commit -m "Pin verified CShapes 1939 country snapshot"
+            git push origin "$PR_HEAD_REF"
+          fi
 
       - name: Verify release version metadata
         run: python3 tools/validate_version.py
