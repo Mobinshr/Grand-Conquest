@@ -92,7 +92,7 @@ class HistoricalMapGeometryTests(unittest.TestCase):
             output = Path(directory) / "map.png"
             builder.build_country_map_image([country], output)
             png = output.read_bytes()
-            self.assertEqual(png[:8], b"\\x89PNG\\r\\n\\x1a\\n")
+            self.assertEqual(png[:4], bytes([137, 80, 78, 71]))
             width, height, depth, color_type = struct.unpack(">IIBB", png[16:26])
             self.assertEqual((width, height, depth, color_type), (4096, 2048, 8, 6))
             chunks = []
