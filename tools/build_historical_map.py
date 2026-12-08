@@ -272,6 +272,10 @@ def fetch_features(map_date: str) -> list[dict[str, Any]]:
         "returnGeometry": "true",
         "outSR": "3857",
         "geometryPrecision": "2",
+        # Ask ArcGIS to simplify server-side before transferring the global
+        # historical polygons. The old unsimplified response can exceed CI
+        # timeouts even though the game only needs a 4K map atlas.
+        "maxAllowableOffset": "5000",
         "resultRecordCount": "2000",
         "f": "geojson",
     }
