@@ -11,3 +11,6 @@ Thumbs.db
 android/.gradle/
 android/build/
 android/.cxx/
+
+# Rebuilt from the pinned CShapes snapshot during map preparation.
+data/world_1939_map.png
