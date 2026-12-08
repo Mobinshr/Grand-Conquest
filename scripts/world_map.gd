@@ -37,9 +37,13 @@ var _zoom: float = 1.0
 var _camera_offset := Vector2.ZERO
 var _dragging: bool = false
 var _drag_distance: float = 0.0
+var _touch_points: Dictionary = {}
+var _pinch_distance: float = 0.0
+var _pinch_center := Vector2.ZERO
+var _touch_gesture_active: bool = false
 
-# Screen-space geometry is stable until the camera, viewport or source data changes.
-# Reusing it avoids transforming every historical polygon on each moving-unit redraw.
+# Cache references to map-space polygons and cull by their bounds. Camera movement
+# changes only the CanvasItem transform; it never rebuilds thousands of vertices.
 var _geometry_cache_revision: int = 0
 var _geometry_cache_built_revision: int = -1
 var _geometry_cache_size := Vector2.ZERO
@@ -89,6 +93,8 @@ func set_countries(value: Array) -> void:
             if outer.size() < 3:
                 continue
 
+            var closed_outer := outer.duplicate()
+            closed_outer.append(outer[0])
             var prepared_holes: Array = []
             for hole_raw in holes_raw:
                 var hole := _polygon_from_data(hole_raw)
@@ -100,6 +106,7 @@ func set_countries(value: Array) -> void:
 
             prepared_polygons.append({
                 "outer": outer,
+                "closed_outer": closed_outer,
                 "bounds": _polygon_bounds(outer),
                 "holes": prepared_holes
             })
@@ -122,7 +129,34 @@ func set_provinces(value: Array, controllers: Dictionary, frontlines: Array) -> 
     _provinces = value
     _province_controllers = controllers.duplicate(true)
     _frontlines = frontlines
-    _invalidate_render_geometry_cache()
+    _cached_province_geometry.clear()
+
+    # Province polygons are static between ownership updates. Keep their original
+    # map-space vertices instead of transforming and allocating them on every pan.
+    for province in _provinces:
+        if not province is Dictionary:
+            continue
+        var polygon: PackedVector2Array = province.get(
+            "polygon_points",
+            PackedVector2Array()
+        )
+        if polygon.is_empty():
+            var raw_polygon = province.get("polygon", [])
+            if raw_polygon is Array:
+                polygon = _polygon_from_data(raw_polygon)
+        if polygon.size() < 3:
+            continue
+
+        var closed_polygon := polygon.duplicate()
+        closed_polygon.append(polygon[0])
+        _cached_province_geometry.append({
+            "id": str(province.get("id", "")),
+            "owner_id": str(province.get("country_id", "")),
+            "polygon": polygon,
+            "closed_polygon": closed_polygon,
+            "center": province.get("center", Vector2.ZERO),
+            "label": str(province.get("name", province.get("id", ""))).replace("استان ", "")
+        })
     queue_redraw()
 
 
@@ -166,8 +200,25 @@ func set_display_options(options: Dictionary) -> void:
     queue_redraw()
 
 
-func zoom_by(factor: float) -> void:
+func zoom_by(factor: float, focal_point: Vector2 = Vector2(-1.0, -1.0)) -> void:
+    if factor <= 0.0:
+        return
+
+    var anchor := focal_point
+    if anchor.x < 0.0 or anchor.y < 0.0:
+        anchor = size * 0.5
+
+    # Keep the map coordinate under the pointer/fingers stationary while zooming.
+    var map_anchor := _screen_to_map(anchor)
+    var previous_zoom := _zoom
     _zoom = clampf(_zoom * factor, 0.65, 4.5)
+    if is_equal_approx(previous_zoom, _zoom):
+        return
+
+    var scale := _unit_scale()
+    var origin := (size - MAP_SIZE * scale) * 0.5
+    _camera_offset = ((anchor - origin) / scale) - map_anchor
+    _clamp_camera_offset()
     queue_redraw()
 
 
@@ -214,73 +265,42 @@ func _ensure_render_geometry_cache() -> void:
         return
 
     _cached_country_geometry.clear()
-    _cached_province_geometry.clear()
     var visible_map_rect := _get_visible_map_rect()
 
-    # Pre-transform only the country polygons that intersect the current view.
-    # The same screen-space arrays are reused by both fill and border passes.
-    for shape in _prepared_country_shapes:
-        var cached_shape := {
-            "id": str(shape.get("id", "")),
-            "polygons": []
-        }
-        for polygon_data in shape.get("polygons", []):
-            var outer: PackedVector2Array = polygon_data.get("outer", PackedVector2Array())
-            var bounds: Rect2 = polygon_data.get("bounds", Rect2())
-            if outer.size() < 3:
-                continue
-
-            for wrap_offset in WRAP_OFFSETS:
+    # Keep references to source polygons in map coordinates. Bounds culling is
+    # cheap, while the actual zoom/pan transform is applied once by the renderer.
+    for wrap_offset in WRAP_OFFSETS:
+        var wrapped_shapes: Array = []
+        for shape in _prepared_country_shapes:
+            var visible_polygons: Array = []
+            for polygon_data in shape.get("polygons", []):
+                var bounds: Rect2 = polygon_data.get("bounds", Rect2())
                 if not _polygon_is_visible(bounds, wrap_offset, visible_map_rect):
                     continue
 
-                var screen_outer := _to_screen_polygon(_offset_polygon(outer, wrap_offset))
-                var closed_outer := screen_outer.duplicate()
-                closed_outer.append(screen_outer[0])
-                var screen_holes: Array = []
+                var visible_holes: Array = []
                 for hole_data in polygon_data.get("holes", []):
                     var hole_bounds: Rect2 = hole_data.get("bounds", Rect2())
-                    if not _polygon_is_visible(hole_bounds, wrap_offset, visible_map_rect):
-                        continue
-                    var hole: PackedVector2Array = hole_data.get("points", PackedVector2Array())
-                    screen_holes.append(
-                        _to_screen_polygon(_offset_polygon(hole, wrap_offset))
-                    )
+                    if _polygon_is_visible(hole_bounds, wrap_offset, visible_map_rect):
+                        visible_holes.append(hole_data.get("points", PackedVector2Array()))
 
-                cached_shape["polygons"].append({
-                    "outer": screen_outer,
-                    "closed_outer": closed_outer,
-                    "holes": screen_holes
+                visible_polygons.append({
+                    "outer": polygon_data.get("outer", PackedVector2Array()),
+                    "closed_outer": polygon_data.get("closed_outer", PackedVector2Array()),
+                    "holes": visible_holes
                 })
 
-        _cached_country_geometry.append(cached_shape)
+            if not visible_polygons.is_empty():
+                wrapped_shapes.append({
+                    "id": str(shape.get("id", "")),
+                    "polygons": visible_polygons
+                })
 
-    # Province geometry is also converted once per camera transform. Ownership,
-    # selection and label styling remain dynamic and are read during each draw.
-    for province in _provinces:
-        if not province is Dictionary:
-            continue
-        var polygon: PackedVector2Array = province.get(
-            "polygon_points",
-            PackedVector2Array()
-        )
-        if polygon.is_empty():
-            polygon = _polygon_from_data(province.get("polygon", []))
-        if polygon.size() < 3:
-            continue
-
-        var screen_polygon := _to_screen_polygon(polygon)
-        var closed_polygon := screen_polygon.duplicate()
-        closed_polygon.append(screen_polygon[0])
-        var center: Vector2 = province.get("center", Vector2.ZERO)
-        _cached_province_geometry.append({
-            "id": str(province.get("id", "")),
-            "owner_id": str(province.get("country_id", "")),
-            "polygon": screen_polygon,
-            "closed_polygon": closed_polygon,
-            "center": _map_to_screen(center),
-            "label": str(province.get("name", province.get("id", ""))).replace("استان ", "")
-        })
+        if not wrapped_shapes.is_empty():
+            _cached_country_geometry.append({
+                "offset": wrap_offset,
+                "shapes": wrapped_shapes
+            })
 
     _geometry_cache_size = size
     _geometry_cache_zoom = _zoom
@@ -564,58 +584,72 @@ func _draw_graticule() -> void:
 
 
 func _draw_country_fills() -> void:
-    for shape in _cached_country_geometry:
-        var country_id := str(shape.get("id", ""))
-        var controller_id := str(_country_controllers.get(country_id, country_id))
-        var fill: Color = _country_colors.get(country_id, Color("#71869a"))
-        if controller_id != country_id:
-            fill = _country_color(controller_id).darkened(0.05)
-        if country_id == selected_country_id:
-            fill = fill.lightened(0.14)
+    var scale := _unit_scale()
+    for wrap_group in _cached_country_geometry:
+        var wrap_offset := float(wrap_group.get("offset", 0.0))
+        draw_set_transform(_map_draw_origin(wrap_offset), 0.0, Vector2.ONE * scale)
+        for shape in wrap_group.get("shapes", []):
+            var country_id := str(shape.get("id", ""))
+            var controller_id := str(_country_controllers.get(country_id, country_id))
+            var fill: Color = _country_colors.get(country_id, Color("#71869a"))
+            if controller_id != country_id:
+                fill = _country_color(controller_id).darkened(0.05)
+            if country_id == selected_country_id:
+                fill = fill.lightened(0.14)
 
-        for polygon_data in shape.get("polygons", []):
-            var outer: PackedVector2Array = polygon_data.get("outer", PackedVector2Array())
-            if outer.size() < 3:
-                continue
-            draw_colored_polygon(outer, fill)
-            for hole in polygon_data.get("holes", []):
-                if hole is PackedVector2Array and hole.size() >= 3:
-                    draw_colored_polygon(hole, OCEAN_COLOR)
+            for polygon_data in shape.get("polygons", []):
+                var outer: PackedVector2Array = polygon_data.get("outer", PackedVector2Array())
+                if outer.size() < 3:
+                    continue
+                draw_colored_polygon(outer, fill)
+                for hole in polygon_data.get("holes", []):
+                    if hole is PackedVector2Array and hole.size() >= 3:
+                        draw_colored_polygon(hole, OCEAN_COLOR)
+
+    draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
 
 func _draw_country_borders() -> void:
-    for shape in _cached_country_geometry:
-        var country_id := str(shape.get("id", ""))
-        var controller_id := str(_country_controllers.get(country_id, country_id))
-        var border_color := Color("#b8c8d4", 0.72)
-        var line_width := 0.75
-        if controller_id != country_id:
-            border_color = Color("#f0c77b", 0.98)
-            line_width = 1.7
-        if country_id == selected_country_id:
-            border_color = Color("#ffe4a3")
-            line_width = 2.5
-
-        for polygon_data in shape.get("polygons", []):
-            var closed: PackedVector2Array = polygon_data.get(
-                "closed_outer",
-                PackedVector2Array()
-            )
-            if closed.size() < 4:
-                continue
-            draw_polyline(
-                closed,
-                Color("#07121d", 0.72),
-                line_width + 1.6,
-                true
-            )
+    var scale := maxf(_unit_scale(), 0.001)
+    for wrap_group in _cached_country_geometry:
+        var wrap_offset := float(wrap_group.get("offset", 0.0))
+        draw_set_transform(_map_draw_origin(wrap_offset), 0.0, Vector2.ONE * scale)
+        for shape in wrap_group.get("shapes", []):
+            var country_id := str(shape.get("id", ""))
+            var controller_id := str(_country_controllers.get(country_id, country_id))
+            var border_color := Color("#b8c8d4", 0.72)
+            var line_width := 0.75
+            if controller_id != country_id:
+                border_color = Color("#f0c77b", 0.98)
+                line_width = 1.7
             if country_id == selected_country_id:
+                border_color = Color("#ffe4a3")
+                line_width = 2.5
+
+            for polygon_data in shape.get("polygons", []):
+                var closed: PackedVector2Array = polygon_data.get(
+                    "closed_outer",
+                    PackedVector2Array()
+                )
+                if closed.size() < 4:
+                    continue
                 draw_polyline(
                     closed,
-                    Color("#f0c77b", 0.20),
-                    line_width + 5.0,
+                    Color("#07121d", 0.72),
+                    (line_width + 1.6) / scale,
                     true
                 )
-            draw_polyline(closed, border_color, line_width, true)
+                if country_id == selected_country_id:
+                    draw_polyline(
+                        closed,
+                        Color("#f0c77b", 0.20),
+                        (line_width + 5.0) / scale,
+                        true
+                    )
+                draw_polyline(closed, border_color, line_width / scale, true)
+
+    draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
 
 func _draw_country_labels() -> void:
     if not show_country_labels:
@@ -725,21 +759,24 @@ func _country_contains(map_point: Vector2, country: Dictionary) -> bool:
 
 
 func _draw_provinces() -> void:
+    var scale := maxf(_unit_scale(), 0.001)
+    draw_set_transform(_map_draw_origin(), 0.0, Vector2.ONE * scale)
+
     for province_data in _cached_province_geometry:
         var province_id := str(province_data.get("id", ""))
         var owner_id := str(province_data.get("owner_id", ""))
         var controller_id := str(_province_controllers.get(province_id, owner_id))
-        var screen_polygon: PackedVector2Array = province_data.get(
+        var polygon: PackedVector2Array = province_data.get(
             "polygon",
             PackedVector2Array()
         )
-        if screen_polygon.size() < 3:
+        if polygon.size() < 3:
             continue
 
         if controller_id != owner_id:
             var occupying_color := _country_color(controller_id)
             occupying_color.a = 0.34
-            draw_colored_polygon(screen_polygon, occupying_color)
+            draw_colored_polygon(polygon, occupying_color)
 
         var border: PackedVector2Array = province_data.get(
             "closed_polygon",
@@ -750,11 +787,22 @@ func _draw_provinces() -> void:
         if province_id == selected_province_id:
             border_color = Color("#ffe4a3")
             border_width = 2.4
-        draw_polyline(border, border_color, border_width, true)
+        draw_polyline(border, border_color, border_width / scale, true)
 
-        if _zoom >= 1.45:
-            var label_point: Vector2 = province_data.get("center", Vector2.ZERO)
-            var label_rect := Rect2(label_point + Vector2(-38.0, -9.0), Vector2(76.0, 18.0))
+    draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
+    if _zoom >= 1.45:
+        for province_data in _cached_province_geometry:
+            var province_id := str(province_data.get("id", ""))
+            var label_point := _map_to_screen(
+                province_data.get("center", Vector2.ZERO)
+            )
+            if not Rect2(Vector2.ZERO, size).has_point(label_point):
+                continue
+            var label_rect := Rect2(
+                label_point + Vector2(-38.0, -9.0),
+                Vector2(76.0, 18.0)
+            )
             _draw_map_chip(
                 label_rect,
                 str(province_data.get("label", province_id)),
@@ -762,6 +810,7 @@ func _draw_provinces() -> void:
                 9,
                 province_id == selected_province_id
             )
+
 
 func _draw_frontlines() -> void:
     for frontline in _frontlines:
@@ -1003,11 +1052,12 @@ func _offset_polygon(points: PackedVector2Array, offset_x: float) -> PackedVecto
     return result
 
 
-func _to_screen_polygon(points: PackedVector2Array) -> PackedVector2Array:
-    var result := PackedVector2Array()
-    for point in points:
-        result.append(_map_to_screen(point))
-    return result
+func _map_draw_origin(wrap_offset: float = 0.0) -> Vector2:
+    var scale := _unit_scale()
+    return (
+        (size - MAP_SIZE * scale) * 0.5
+        + (_camera_offset + Vector2(wrap_offset, 0.0)) * scale
+    )
 
 
 func _map_to_screen(point: Vector2) -> Vector2:
@@ -1031,10 +1081,10 @@ func _unit_scale() -> float:
 func _gui_input(event: InputEvent) -> void:
     if event is InputEventMouseButton:
         if event.button_index == MOUSE_BUTTON_WHEEL_UP and event.pressed:
-            zoom_by(1.12)
+            zoom_by(1.12, event.position)
             accept_event()
         elif event.button_index == MOUSE_BUTTON_WHEEL_DOWN and event.pressed:
-            zoom_by(0.89)
+            zoom_by(0.89, event.position)
             accept_event()
         elif event.button_index == MOUSE_BUTTON_LEFT:
             if event.pressed:
@@ -1052,29 +1102,125 @@ func _gui_input(event: InputEvent) -> void:
         accept_event()
 
     elif event is InputEventScreenTouch:
-        if event.pressed:
-            _dragging = true
-            _drag_distance = 0.0
-        else:
-            _dragging = false
-            if _drag_distance < 10.0:
-                _handle_map_tap(event.position)
+        _handle_screen_touch(event)
         accept_event()
 
-    elif event is InputEventScreenDrag and _dragging:
-        _pan(event.relative)
-        _drag_distance += event.relative.length()
+    elif event is InputEventScreenDrag:
+        _handle_screen_drag(event)
         accept_event()
 
     elif event is InputEventMagnifyGesture:
-        zoom_by(event.factor)
+        zoom_by(event.factor, event.position)
         accept_event()
 
 
+func _handle_screen_touch(event: InputEventScreenTouch) -> void:
+    var touch_index := event.index
+    if event.pressed:
+        var previous_count := _touch_points.size()
+        _touch_points[touch_index] = event.position
+        if previous_count == 0:
+            _dragging = true
+            _drag_distance = 0.0
+            _touch_gesture_active = false
+            _pinch_distance = 0.0
+        elif previous_count == 1:
+            _touch_gesture_active = true
+            _dragging = false
+            _refresh_pinch_reference()
+        else:
+            _refresh_pinch_reference()
+        return
+
+    var is_tap := (
+        _touch_points.has(touch_index)
+        and _touch_points.size() == 1
+        and not _touch_gesture_active
+    )
+    _touch_points.erase(touch_index)
+    if is_tap:
+        _dragging = false
+        if _drag_distance < 10.0:
+            _handle_map_tap(event.position)
+
+    if _touch_points.size() >= 2:
+        _refresh_pinch_reference()
+    elif _touch_points.size() == 1:
+        # A remaining finger can continue panning after a pinch, but must not
+        # turn the completed multi-touch gesture into a map-selection tap.
+        _pinch_distance = 0.0
+        _dragging = true
+        _touch_gesture_active = true
+    else:
+        _dragging = false
+        _touch_gesture_active = false
+        _pinch_distance = 0.0
+
+
+func _handle_screen_drag(event: InputEventScreenDrag) -> void:
+    var touch_index := event.index
+    if _touch_points.size() < 2:
+        if not _touch_points.has(touch_index):
+            _touch_points[touch_index] = event.position - event.relative
+        _touch_points[touch_index] = event.position
+        _pan(event.relative)
+        _drag_distance += event.relative.length()
+        return
+
+    _touch_points[touch_index] = event.position
+    var points := _get_two_touch_points()
+    if points.size() < 2:
+        return
+
+    var current_distance: float = points[0].distance_to(points[1])
+    var current_center: Vector2 = (points[0] + points[1]) * 0.5
+    if _pinch_distance > 1.0 and current_distance > 1.0:
+        var factor := current_distance / _pinch_distance
+        if not is_equal_approx(factor, 1.0):
+            zoom_by(factor, _pinch_center)
+        var center_delta := current_center - _pinch_center
+        if center_delta.length_squared() > 0.01:
+            _pan(center_delta)
+
+    _pinch_distance = current_distance
+    _pinch_center = current_center
+    _touch_gesture_active = true
+
+
+func _get_two_touch_points() -> Array:
+    if _touch_points.size() < 2:
+        return []
+    var indices: Array = _touch_points.keys()
+    indices.sort()
+    return [
+        _touch_points[indices[0]],
+        _touch_points[indices[1]]
+    ]
+
+
+func _refresh_pinch_reference() -> void:
+    var points := _get_two_touch_points()
+    if points.size() < 2:
+        _pinch_distance = 0.0
+        return
+    _pinch_distance = points[0].distance_to(points[1])
+    _pinch_center = (points[0] + points[1]) * 0.5
+
+
+func _clamp_camera_offset() -> void:
+    var scale := maxf(_unit_scale(), 0.001)
+    var visible_map_size := size / scale
+    var maximum_offset := (MAP_SIZE - visible_map_size) * 0.5
+    maximum_offset.x = maxf(maximum_offset.x, 0.0)
+    maximum_offset.y = maxf(maximum_offset.y, 0.0)
+    _camera_offset.x = clampf(_camera_offset.x, -maximum_offset.x, maximum_offset.x)
+    _camera_offset.y = clampf(_camera_offset.y, -maximum_offset.y, maximum_offset.y)
+
+
 func _pan(screen_delta: Vector2) -> void:
-    _camera_offset += screen_delta / _unit_scale()
-    _camera_offset.x = clampf(_camera_offset.x, -520.0, 520.0)
-    _camera_offset.y = clampf(_camera_offset.y, -260.0, 260.0)
+    var scale := maxf(_unit_scale(), 0.001)
+    _camera_offset += screen_delta / scale
+    _clamp_camera_offset()
     queue_redraw()
 
 
