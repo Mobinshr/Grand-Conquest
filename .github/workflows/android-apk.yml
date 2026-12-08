@@ -40,7 +40,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  actions: read
+  actions: write
   contents: write
 
 jobs:
@@ -90,6 +90,7 @@ jobs:
             git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
             git commit -m "Pin verified CShapes 1939 country snapshot"
             git push origin "$PR_HEAD_REF"
+            gh workflow run godot-validation.yml --ref "$PR_HEAD_REF" --repo "$GITHUB_REPOSITORY"
           fi
 
       - name: Verify release version metadata
