@@ -2,11 +2,11 @@ from __future__ import annotations
 
 import math
 import sys
-import struct
 import tempfile
 import unittest
-import zlib
 from pathlib import Path
+
+from PIL import Image
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
@@ -128,30 +128,16 @@ class HistoricalMapGeometryTests(unittest.TestCase):
             with tempfile.TemporaryDirectory() as directory:
                 output = Path(directory) / "map.png"
                 builder.build_country_map_image([country], output)
-                png = output.read_bytes()
-                self.assertEqual(png[:4], bytes([137, 80, 78, 71]))
-                width, height, depth, color_type = struct.unpack(">IIBB", png[16:26])
-                self.assertEqual((width, height, depth, color_type), (512, 256, 8, 6))
-                chunks = []
-                cursor = 8
-                while cursor < len(png):
-                    length = struct.unpack(">I", png[cursor:cursor + 4])[0]
-                    chunk_type = png[cursor + 4:cursor + 8]
-                    if chunk_type == b"IDAT":
-                        chunks.append(png[cursor + 8:cursor + 8 + length])
-                    cursor += 12 + length
-                    if chunk_type == b"IEND":
-                        break
-                raw = zlib.decompress(b"".join(chunks))
-                stride = width * 4 + 1
-
-                def pixel(x: int, y: int) -> tuple[int, int, int, int]:
-                    offset = y * stride + 1 + x * 4
-                    return tuple(raw[offset:offset + 4])
-
-                self.assertEqual(pixel(500, 128), (255, 0, 0, 255))
-                self.assertEqual(pixel(504, 128)[3], 0, "Polygon holes must stay transparent.")
-                self.assertEqual(pixel(256, 128)[3], 0)
+                with Image.open(output) as atlas:
+                    self.assertEqual(atlas.mode, "RGBA")
+                    self.assertEqual(atlas.size, (512, 256))
+                    self.assertEqual(atlas.getpixel((500, 128)), (255, 0, 0, 255))
+                    self.assertEqual(
+                        atlas.getpixel((504, 128))[3],
+                        0,
+                        "Polygon holes must stay transparent.",
+                    )
+                    self.assertEqual(atlas.getpixel((256, 128))[3], 0)
         finally:
             (
                 builder.MAP_IMAGE_WIDTH,
