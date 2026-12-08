@@ -14,12 +14,13 @@ import json
 import math
 import os
 import sys
+import struct
+import zlib
 import urllib.parse
 import urllib.request
 from pathlib import Path
 from typing import Any
 
-from PIL import Image, ImageDraw, ImageColor
 from shapely.affinity import translate
 from shapely.geometry import Polygon, box
 from shapely.validation import make_valid
@@ -436,50 +437,117 @@ def _convert_features(
     )
 
 
+def _png_chunk(chunk_type: bytes, payload: bytes) -> bytes:
+    checksum = zlib.crc32(chunk_type + payload) & 0xFFFFFFFF
+    return struct.pack(">I", len(payload)) + chunk_type + payload + struct.pack(">I", checksum)
+
+
 def build_country_map_image(
     countries: list[dict[str, Any]],
     output_path: Path = OUTPUT_MAP_IMAGE,
 ) -> None:
-    """Rasterize static country fills and national borders into a GPU-friendly atlas."""
-    image = Image.new("RGBA", (MAP_IMAGE_WIDTH, MAP_IMAGE_HEIGHT), (0, 0, 0, 0))
-    drawing = ImageDraw.Draw(image, "RGBA")
+    """Rasterize the static 4K RGBA map with only Python's standard library."""
+    width, height = MAP_IMAGE_WIDTH, MAP_IMAGE_HEIGHT
+    pixels = bytearray(width * height * 4)
 
-    def pixel_ring(ring: list[list[float]]) -> list[tuple[int, int]]:
+    def pixel_ring(ring: list[list[float]]) -> list[tuple[float, float]]:
         return [
-            (
-                max(0, min(MAP_IMAGE_WIDTH, round(float(point[0]) * MAP_IMAGE_SCALE))),
-                max(0, min(MAP_IMAGE_HEIGHT, round(float(point[1]) * MAP_IMAGE_SCALE))),
-            )
-            for point in ring
+            (max(0.0, min(float(width), float(p[0]) * MAP_IMAGE_SCALE)),
+             max(0.0, min(float(height), float(p[1]) * MAP_IMAGE_SCALE)))
+            for p in ring
         ]
 
-    for country in countries:
-        try:
-            red, green, blue = ImageColor.getrgb(str(country.get("color", "#71869a")))
-        except ValueError:
-            red, green, blue = (113, 134, 154)
-        fill = (red, green, blue, 255)
-        for polygon in country.get("polygons", []):
-            outer = pixel_ring(polygon.get("outer", []))
-            if len(outer) < 3:
-                continue
-            drawing.polygon(outer, fill=fill)
-            for raw_hole in polygon.get("holes", []):
-                hole = pixel_ring(raw_hole)
-                if len(hole) >= 3:
-                    drawing.polygon(hole, fill=(0, 0, 0, 0))
+    def paint_polygon(ring: list[list[float]], color: tuple[int, int, int, int]) -> None:
+        points = pixel_ring(ring)
+        if len(points) < 3:
+            return
+        y_min = max(0, math.floor(min(p[1] for p in points)))
+        y_max = min(height - 1, math.ceil(max(p[1] for p in points)))
+        rgba = bytes(color)
+        for y in range(y_min, y_max + 1):
+            scan_y = y + 0.5
+            intersections: list[float] = []
+            previous = points[-1]
+            for current in points:
+                x1, y1 = previous
+                x2, y2 = current
+                if (y1 <= scan_y < y2) or (y2 <= scan_y < y1):
+                    intersections.append(x1 + (scan_y - y1) * (x2 - x1) / (y2 - y1))
+                previous = current
+            intersections.sort()
+            row = y * width * 4
+            for index in range(0, len(intersections) - 1, 2):
+                start_x = max(0, math.ceil(intersections[index] - 0.5))
+                end_x = min(width, math.ceil(intersections[index + 1] - 0.5))
+                if end_x > start_x:
+                    start, end = row + start_x * 4, row + end_x * 4
+                    pixels[start:end] = rgba * (end_x - start_x)
 
-    # Redraw all boundaries after fills so neighboring polygons cannot cover them.
-    border = (9, 24, 39, 238)
-    border_width = max(2, round(MAP_IMAGE_SCALE * 0.9))
+    def draw_line(ring: list[list[float]], color: tuple[int, int, int, int]) -> None:
+        points = pixel_ring(ring)
+        if len(points) < 2:
+            return
+        rgba = bytes(color)
+        for index, point in enumerate(points):
+            nxt = points[(index + 1) % len(points)]
+            x0, y0 = round(point[0]), round(point[1])
+            x1, y1 = round(nxt[0]), round(nxt[1])
+            dx, dy = abs(x1 - x0), -abs(y1 - y0)
+            sx, sy = (1 if x0 < x1 else -1), (1 if y0 < y1 else -1)
+            error = dx + dy
+            while True:
+                for oy in (-1, 0, 1):
+                    py = y0 + oy
+                    if not 0 <= py < height:
+                        continue
+                    for ox in (-1, 0, 1):
+                        px = x0 + ox
+                        if 0 <= px < width:
+                            offset = (py * width + px) * 4
+                            pixels[offset:offset + 4] = rgba
+                if x0 == x1 and y0 == y1:
+                    break
+                twice = 2 * error
+                if twice >= dy:
+                    error += dy
+                    x0 += sx
+                if twice <= dx:
+                    error += dx
+
+    def parse_color(value: str) -> tuple[int, int, int, int]:
+        raw = str(value).strip().lstrip("#")
+        try:
+            if len(raw) != 6:
+                raise ValueError("invalid color")
+            return (int(raw[0:2], 16), int(raw[2:4], 16), int(raw[4:6], 16), 255)
+        except ValueError:
+            return (113, 134, 154, 255)
+
+    for country in countries:
+        fill = parse_color(str(country.get("color", "#71869a")))
+        for polygon in country.get("polygons", []):
+            paint_polygon(polygon.get("outer", []), fill)
+            for hole in polygon.get("holes", []):
+                paint_polygon(hole, (0, 0, 0, 0))
+
     for country in countries:
         for polygon in country.get("polygons", []):
-            outer = pixel_ring(polygon.get("outer", []))
-            if len(outer) >= 3:
-                drawing.line(outer + [outer[0]], fill=border, width=border_width, joint="curve")
+            draw_line(polygon.get("outer", []), (9, 24, 39, 238))
 
     output_path.parent.mkdir(parents=True, exist_ok=True)
-    image.save(output_path, format="PNG", optimize=True, compress_level=9)
+    compressor = zlib.compressobj(level=9)
+    with output_path.open("wb") as file:
+        file.write(b"\x89PNG\r\n\x1a\n")
+        header = struct.pack(">IIBBBBB", width, height, 8, 6, 0, 0, 0)
+        file.write(_png_chunk(b"IHDR", header))
+        for y in range(height):
+            start = y * width * 4
+            row = b"\x00" + bytes(pixels[start:start + width * 4])
+            compressed = compressor.compress(row)
+            if compressed:
+                file.write(_png_chunk(b"IDAT", compressed))
+        file.write(_png_chunk(b"IDAT", compressor.flush()))
+        file.write(_png_chunk(b"IEND", b""))
 
 
 def build(map_date: str) -> dict[str, Any]:
