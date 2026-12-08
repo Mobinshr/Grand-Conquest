@@ -75,6 +75,34 @@ func _run_tests() -> void:
     )
     map_cache_test.free()
 
+    var province_spatial_test = WorldMap.new()
+    province_spatial_test.set_provinces([{
+        "id": "TST-PROV-1",
+        "country_id": "TST",
+        "polygon_points": PackedVector2Array([
+            Vector2(120.0, 120.0),
+            Vector2(150.0, 120.0),
+            Vector2(140.0, 150.0)
+        ]),
+        "center": Vector2(136.0, 130.0),
+        "name": "Test Province"
+    }], {}, [])
+    var visible_province_indices := province_spatial_test._get_visible_province_indices(
+        Rect2(Vector2(100.0, 100.0), Vector2(50.0, 50.0))
+    )
+    assert(
+        visible_province_indices.size() == 1
+        and visible_province_indices[0] == 0,
+        "Spatial culling must return only the provinces that share visible map cells."
+    )
+    assert(
+        province_spatial_test._get_visible_province_indices(
+            Rect2(Vector2(800.0, 400.0), Vector2(20.0, 20.0))
+        ).is_empty(),
+        "Province indexing must return no geometry for empty distant map regions."
+    )
+    province_spatial_test.free()
+
     var map_camera_test = WorldMap.new()
     map_camera_test.size = Vector2(1000.0, 500.0)
     var zoom_anchor := Vector2(350.0, 180.0)
