@@ -14,8 +14,8 @@ This folder is an isolated Godot 4.7.2 .NET project. It verifies that a GDScript
 Install the Godot 4.7.2 .NET editor and the .NET 8 SDK, then run:
 
 ```sh
-dotnet build CSharpPilot.csproj --configuration Release
-godot --headless --path . --editor --quit
+dotnet build CSharpPilot.sln --configuration Debug
+godot --headless --path . --editor --build-solutions --quit
 godot --headless --path . --quit-after 10
 ```
 
