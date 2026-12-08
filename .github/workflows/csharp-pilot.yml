@@ -110,7 +110,11 @@ jobs:
             godot --headless --path experiments/csharp-pilot \
               --export-release "Android" \
               experiments/csharp-pilot/build/Grand-Conquest-CSharp-Pilot.apk
-          test -s experiments/csharp-pilot/build/Grand-Conquest-CSharp-Pilot.apk
+          APK="experiments/csharp-pilot/build/Grand-Conquest-CSharp-Pilot.apk"
+          test -s "$APK"
+          # Godot 4.7.2 may return exit code 0 even when managed export fails;
+          # require the actual C# project assembly in the produced APK.
+          unzip -l "$APK" | grep -F "CSharpPilot.dll"
 
       - name: Sign and verify pilot APK with temporary debug key
         shell: bash
