@@ -1400,7 +1400,7 @@ func _handle_zoom_control_tap(screen_point: Vector2) -> bool:
         zoom_by(1.35, size * 0.5)
         return true
     if _zoom_out_button_rect().has_point(screen_point):
-        zoom_by(0.74, size * 0.5)
+        zoom_by(1.0 / 1.35, size * 0.5)
         return true
     if _zoom_badge_rect().has_point(screen_point):
         reset_view()
