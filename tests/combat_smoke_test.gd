@@ -314,6 +314,15 @@ func _run_tests() -> void:
     german_armor["position"] = Vector2(545.0, 105.36)
     polish_defender["position"] = Vector2(555.0, 105.36)
 
+    for unit in armies:
+        var unit_country_id := str(unit.get("country_id", ""))
+        var unit_country := _find_country(historical_countries, unit_country_id)
+        var unit_position: Vector2 = unit.get("position", Vector2.ZERO)
+        _check(
+            _country_contains_point(unit_country, unit_position),
+            "Starting land unit %s must sit inside its historical country boundary." % str(unit.get("id", ""))
+        )
+
     var combat_manager = CombatManager.new(historical_countries, armies)
     var province_file := FileAccess.open("res://data/provinces.json", FileAccess.READ)
     _check(province_file != null, "Province data file must exist.")
@@ -325,6 +334,14 @@ func _run_tests() -> void:
         Callable(combat_manager, "is_at_war")
     )
     _check(province_manager.provinces.size() >= 7, "The central European theatre must contain at least seven operational areas.")
+    for province in province_manager.provinces:
+        var owner_id := str(province.get("country_id", ""))
+        var owner_country := _find_country(historical_countries, owner_id)
+        var province_center: Vector2 = province.get("center", Vector2.ZERO)
+        _check(
+            _country_contains_point(owner_country, province_center),
+            "Operational area %s must be placed inside its historical country boundary." % str(province.get("id", ""))
+        )
     print("Checkpoint: validate operational-area graph")
     _check(
         province_manager.get_network_validation_errors().is_empty(),
@@ -1083,3 +1100,26 @@ func _find_country(countries: Array, country_id: String) -> Dictionary:
         if str(country.get("id", "")) == country_id:
             return country
     return {}
+
+
+func _country_contains_point(country: Dictionary, position: Vector2) -> bool:
+    for polygon_data in country.get("polygons", []):
+        var outer_points := PackedVector2Array()
+        for raw_point in polygon_data.get("outer", []):
+            if raw_point is Array and raw_point.size() >= 2:
+                outer_points.append(Vector2(float(raw_point[0]), float(raw_point[1])))
+        if outer_points.size() < 3 or not Geometry2D.is_point_in_polygon(position, outer_points):
+            continue
+
+        var inside_hole := false
+        for raw_hole in polygon_data.get("holes", []):
+            var hole_points := PackedVector2Array()
+            for raw_point in raw_hole:
+                if raw_point is Array and raw_point.size() >= 2:
+                    hole_points.append(Vector2(float(raw_point[0]), float(raw_point[1])))
+            if hole_points.size() >= 3 and Geometry2D.is_point_in_polygon(position, hole_points):
+                inside_hole = true
+                break
+        if not inside_hole:
+            return true
+    return false
