@@ -676,7 +676,10 @@ func _draw_country_fills() -> void:
                             if hole is PackedVector2Array and hole.size() >= 3:
                                 draw_colored_polygon(hole, OCEAN_COLOR)
 
-    draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)\n\n\nfunc _draw_country_borders() -> void:
+    draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
+
+func _draw_country_borders() -> void:
     var scale := maxf(_unit_scale(), 0.001)
     var visible_map_rect := _get_visible_map_rect()
     var draw_all_borders := _country_map_texture == null
