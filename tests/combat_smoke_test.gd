@@ -56,26 +56,22 @@ func _run_tests() -> void:
     map_cache_test._ensure_render_geometry_cache()
     assert(
         map_cache_test._geometry_cache_rebuild_count == 1
-        and map_cache_test._cached_country_geometry.size() == 1,
-        "Visible country map-space geometry must be collected on the first cache build."
+        and map_cache_test._cached_country_geometry.size() == 3,
+        "The static world geometry must be cached once for the three horizontal wrap positions."
     )
-    var cached_outer: PackedVector2Array = map_cache_test._cached_country_geometry[0]["shapes"][0]["polygons"][0]["outer"]
+    var cached_outer: PackedVector2Array = map_cache_test._cached_country_geometry[1]["shapes"][0]["polygons"][0]["outer"]
     assert(
         cached_outer.size() == 3 and cached_outer[0] == Vector2(100.0, 100.0),
-        "The map cache must keep original map-space vertices instead of screen-space copies."
+        "The country atlas cache must preserve the original map-space geometry."
     )
+    map_cache_test._ensure_render_geometry_cache()
+    map_cache_test.zoom_by(1.2)
+    map_cache_test._ensure_render_geometry_cache()
+    map_cache_test._pan(Vector2(18.0, 12.0))
     map_cache_test._ensure_render_geometry_cache()
     assert(
         map_cache_test._geometry_cache_rebuild_count == 1,
-        "Repeated redraws at the same camera transform must reuse the visibility cache."
-    )
-    map_cache_test.zoom_by(1.2)
-    map_cache_test._ensure_render_geometry_cache()
-    var zoomed_outer: PackedVector2Array = map_cache_test._cached_country_geometry[0]["shapes"][0]["polygons"][0]["outer"]
-    assert(
-        map_cache_test._geometry_cache_rebuild_count == 2
-        and zoomed_outer[0] == Vector2(100.0, 100.0),
-        "Zoom must refresh visibility without allocating transformed polygon vertices."
+        "Panning and zooming must never rebuild or allocate the static country geometry cache."
     )
     map_cache_test.free()
 
@@ -91,7 +87,7 @@ func _run_tests() -> void:
         "Zooming must preserve the map coordinate beneath the focal point."
     )
     map_camera_test.zoom_by(100.0)
-    assert(is_equal_approx(map_camera_test._zoom, 4.5), "Map zoom must respect its upper limit.")
+    assert(is_equal_approx(map_camera_test._zoom, 12.0), "Map zoom must reach the new 12x upper limit.")
     map_camera_test.zoom_by(0.00001)
     assert(is_equal_approx(map_camera_test._zoom, 0.65), "Map zoom must respect its lower limit.")
     map_camera_test.reset_view()
