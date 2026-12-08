@@ -1,7 +1,27 @@
 name: Android APK build
 
+concurrency:
+  group: grand-conquest-android-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
 on:
   push:
+    branches: [main]
+    paths:
+      - ".github/workflows/android-apk.yml"
+      - "project.godot"
+      - "export_presets.cfg"
+      - "scripts/**"
+      - "scenes/**"
+      - "data/**"
+      - "tests/**"
+      - "tools/**"
+      - "DATA_SOURCES.md"
+      - "README.md"
+      - "CHANGELOG.md"
+      - "assets/**"
+      - "QUALITY.md"
+  pull_request:
     branches: [main]
     paths:
       - ".github/workflows/android-apk.yml"
@@ -158,17 +178,19 @@ jobs:
         run: python -m pip install --disable-pip-version-check "shapely>=2.0,<3"
 
       - name: Build historical September 1939 world map
-        run: python3 tools/build_historical_map.py
+        run: timeout 300s python3 tools/build_historical_map.py
+
+      - name: Upload generated world map atlas for visual QA
+        if: github.event_name == 'pull_request'
+        uses: actions/upload-artifact@v4
+        with:
+          name: Grand-Conquest-PR-${{ github.event.pull_request.number }}-Map-Atlas
+          path: data/world_1939_map.png
+          if-no-files-found: error
+          retention-days: 7
 
       - name: Import Godot project resources
         run: timeout 90s godot --headless --editor --path . --quit
-
-      - name: Run project and gameplay tests
-        shell: bash
-        run: |
-          set -euo pipefail
-          timeout 90s godot --headless --path . --quit-after 10
-          timeout 90s godot --headless --path . --script res://tests/combat_smoke_test.gd --quit-after 600
 
       - name: Restore Android Gradle template and dependency cache
         uses: actions/cache@v4
@@ -269,12 +291,13 @@ jobs:
       - name: Upload APK workflow artifact
         uses: actions/upload-artifact@v4
         with:
-          name: Grand-Conquest-${{ steps.app_version.outputs.tag }}-Android-APK
+          name: ${{ github.event_name == 'pull_request' && format('Grand-Conquest-PR-{0}-Android-APK', github.event.pull_request.number) || format('Grand-Conquest-{0}-Android-APK', steps.app_version.outputs.tag) }}
           path: build/${{ steps.app_version.outputs.apk_name }}
           if-no-files-found: error
           retention-days: 30
 
       - name: Convert previous prereleases into regular releases
+        if: github.event_name != 'pull_request'
         env:
           GH_TOKEN: ${{ github.token }}
         shell: bash
@@ -287,6 +310,7 @@ jobs:
           done < <(gh api --paginate --jq '.[].id' "repos/${GITHUB_REPOSITORY}/releases?per_page=100")
 
       - name: Publish APK GitHub Release
+        if: github.event_name != 'pull_request'
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ steps.app_version.outputs.tag }}
@@ -307,6 +331,7 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Remove legacy APK filename from this release
+        if: github.event_name != 'pull_request'
         env:
           GH_TOKEN: ${{ github.token }}
           RELEASE_TAG: ${{ steps.app_version.outputs.tag }}

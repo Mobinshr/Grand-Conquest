@@ -18,7 +18,7 @@ const MONTH_NAMES: Array[String] = [
     "ژوئیه", "اوت", "سپتامبر", "اکتبر", "نوامبر", "دسامبر"
 ]
 
-const VERSION_TEXT := "۱.۱.۲"
+const VERSION_TEXT := "۱.۱.۳"
 
 var _countries: Array = []
 var _country_by_id: Dictionary = {}
@@ -38,6 +38,9 @@ var _autosave_day_counter: int = 0
 var _world_check_elapsed: float = 0.0
 const WORLD_CHECK_INTERVAL: float = 0.12
 var _world_map
+var _fps_panel: PanelContainer
+var _fps_label: Label
+var _fps_refresh_elapsed: float = 0.0
 
 var _date_label: Label
 var _speed_label: Label
@@ -125,6 +128,7 @@ func _ready() -> void:
     _combat_manager.country_captured.connect(_on_country_captured)
 
     _build_interface()
+    _build_fps_counter()
     _on_date_changed(_clock.day, _clock.month, _clock.year)
     _select_country(_selected_country_id)
     _update_army_panel()
@@ -149,6 +153,54 @@ func _process(delta: float) -> void:
         _combat_manager.check_for_battles()
         _province_manager.check_captures()
         _combat_manager.check_conquests()
+
+    if is_instance_valid(_fps_panel) and _fps_panel.visible:
+        _fps_refresh_elapsed += delta
+        if _fps_refresh_elapsed >= 0.25:
+            _fps_refresh_elapsed = 0.0
+            var current_fps := Engine.get_frames_per_second()
+            _fps_label.text = "FPS: %d" % current_fps
+            var fps_color := Color("#82d6a5")
+            if current_fps < 30:
+                fps_color = Color("#ef8f83")
+            elif current_fps < 50:
+                fps_color = Color("#f0c77b")
+            _fps_label.add_theme_color_override("font_color", fps_color)
+
+
+func _build_fps_counter() -> void:
+    _fps_panel = PanelContainer.new()
+    _fps_panel.name = "FPSCounter"
+    _fps_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+    _fps_panel.anchor_left = 1.0
+    _fps_panel.anchor_right = 1.0
+    _fps_panel.offset_left = -112.0
+    _fps_panel.offset_right = -12.0
+    _fps_panel.offset_top = 82.0
+    _fps_panel.offset_bottom = 116.0
+    _fps_panel.z_index = 50
+    _fps_panel.visible = bool(_game_settings.get_value("show_fps", true))
+    var style := StyleBoxFlat.new()
+    style.bg_color = Color("#071522", 0.92)
+    style.border_color = Color("#6f899d", 0.72)
+    style.set_border_width_all(1)
+    style.set_corner_radius_all(7)
+    style.content_margin_left = 9.0
+    style.content_margin_right = 9.0
+    style.content_margin_top = 4.0
+    style.content_margin_bottom = 4.0
+    _fps_panel.add_theme_stylebox_override("panel", style)
+    add_child(_fps_panel)
+
+    _fps_label = Label.new()
+    _fps_label.text = "FPS: --"
+    _fps_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+    _fps_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+    _fps_label.add_theme_font_size_override("font_size", 14)
+    _fps_label.add_theme_color_override("font_color", Color("#82d6a5"))
+    _fps_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+    _fps_panel.add_child(_fps_label)
+
 
 func _load_country_data() -> void:
     var seed_file := FileAccess.open("res://data/countries.json", FileAccess.READ)

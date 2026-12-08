@@ -4,8 +4,8 @@ const SaveManager = preload("res://scripts/save_manager.gd")
 const GameSettings = preload("res://scripts/game_settings.gd")
 const AppUpdater = preload("res://scripts/app_updater.gd")
 const GAME_SCENE: PackedScene = preload("res://scenes/game.tscn")
-const VERSION_TEXT := "۱.۱.۲"
-const VERSION_CODE := 25
+const VERSION_TEXT := "۱.۱.۳"
+const VERSION_CODE := 26
 
 const SPEED_OPTIONS: Array[Dictionary] = [
     {"label": "توقف پس از ورود", "speed": 0},
@@ -210,12 +210,13 @@ func _show_home(status_message: String = "") -> void:
 
 func _show_settings() -> void:
     _clear_content()
+    _content.add_theme_constant_override("separation", 8)
     _setting_pickers.clear()
     _setting_checkboxes.clear()
     _update_status_label = null
     _check_update_button = null
     _install_update_button = null
-    _add_section_title("تنظیمات", "۱۰ گزینهٔ قابل ذخیره و اعمال در بازی")
+    _add_section_title("تنظیمات", "۱۱ گزینهٔ قابل ذخیره و اعمال در بازی")
 
     _add_settings_group_title("زمان و ذخیره‌سازی")
     _add_setting_picker(
@@ -247,6 +248,7 @@ func _show_settings() -> void:
     _add_setting_checkbox("نمایش نشان پایتخت‌ها", "show_capital_markers")
     _add_setting_checkbox("نمایش خطوط جبهه", "show_frontlines")
     _add_setting_checkbox("نمایش نشان یگان‌های زمینی، هوایی و دریایی", "show_unit_markers")
+    _add_setting_checkbox("نمایش شمارندهٔ FPS در گوشهٔ صفحه", "show_fps")
 
     _add_settings_group_title("رویدادها")
     _add_setting_checkbox("نمایش گزارش نبردها و رویدادها", "battle_notifications")
@@ -261,8 +263,9 @@ func _show_settings() -> void:
 
 
 func _add_settings_group_title(value: String) -> void:
-    var label := _make_label(value, 11, Color("#d6b77d"))
+    var label := _make_label(value, 14, Color("#d6b77d"))
     label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+    label.custom_minimum_size = Vector2(0, 30)
     _content.add_child(label)
 
 
@@ -271,6 +274,7 @@ func _add_setting_checkbox(title: String, key: String) -> void:
     check_box.text = title
     check_box.button_pressed = bool(_settings.get_value(key, true))
     check_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+    check_box.custom_minimum_size = Vector2(0, 44)
     _style_checkbox(check_box)
     _content.add_child(check_box)
     _setting_checkboxes[key] = check_box
@@ -278,16 +282,17 @@ func _add_setting_checkbox(title: String, key: String) -> void:
 
 func _add_setting_picker(title: String, key: String, options: Array[Dictionary]) -> void:
     var row := HBoxContainer.new()
-    row.add_theme_constant_override("separation", 8)
+    row.add_theme_constant_override("separation", 10)
+    row.custom_minimum_size = Vector2(0, 48)
     _content.add_child(row)
 
-    var label := _make_label(title, 10, Color("#e0e8ee"))
+    var label := _make_label(title, 13, Color("#e0e8ee"))
     label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
     row.add_child(label)
 
     var picker := OptionButton.new()
-    picker.custom_minimum_size = Vector2(188, 40)
-    picker.add_theme_font_size_override("font_size", 11)
+    picker.custom_minimum_size = Vector2(188, 46)
+    picker.add_theme_font_size_override("font_size", 15)
     for option in options:
         picker.add_item(str(option["label"]), int(option["value"]))
     var saved_value := int(_settings.get_value(key, int(options[0]["value"])))
@@ -444,7 +449,7 @@ func _save_settings() -> void:
     if not _settings.save():
         _footer_label.text = "ذخیرهٔ تنظیمات انجام نشد."
         return
-    _show_home("۱۰ تنظیم بازی با موفقیت ذخیره شد.")
+    _show_home("۱۱ تنظیم بازی با موفقیت ذخیره شد.")
 
 
 func _show_about() -> void:
@@ -650,7 +655,7 @@ func _style_action_button(button: Button, primary: bool) -> void:
 
 
 func _style_checkbox(check_box: CheckBox) -> void:
-    check_box.add_theme_font_size_override("font_size", 12)
+    check_box.add_theme_font_size_override("font_size", 15)
     check_box.add_theme_color_override("font_color", Color("#dce5eb"))
     check_box.add_theme_color_override("font_hover_color", Color("#ffffff"))
 

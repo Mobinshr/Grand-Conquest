@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.1.3 - روان‌تر شدن نقشه و خوانایی بهتر
+
+- بهبود نمایش نقشهٔ تاریخی و مرزبندی کشورها با زوم بیشتر.
+- کاهش بار رسم نقشه هنگام کشیدن با لمس و بازگرداندن جزئیات پس از پایان حرکت.
+- افزودن شمارندهٔ زندهٔ FPS با امکان خاموش‌کردن از تنظیمات.
+- بزرگ‌تر و خواناتر شدن نوشته‌ها و کنترل‌های صفحهٔ تنظیمات.
+
+
 ## 1.1.2 - Faster mobile world-map rendering
 - Cache screen-space country and province geometry between redraws.
 - Rebuild map geometry only when the viewport, zoom, camera position or source geometry changes.
