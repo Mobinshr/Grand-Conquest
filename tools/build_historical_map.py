@@ -494,147 +494,60 @@ def _png_chunk(chunk_type: bytes, payload: bytes) -> bytes:
 def build_country_map_image(
     countries: list[dict[str, Any]],
     output_path: Path = OUTPUT_MAP_IMAGE,
+    width: int = MAP_IMAGE_WIDTH,
+    height: int = MAP_IMAGE_HEIGHT,
 ) -> None:
-    """Rasterize the static 4K RGBA map with only Python's standard library."""
-    width, height = MAP_IMAGE_WIDTH, MAP_IMAGE_HEIGHT
-    pixels = bytearray(width * height * 4)
+    """Rasterize the pinned country polygons efficiently with Pillow."""
+    try:
+        from PIL import Image, ImageDraw
+    except ImportError as error:
+        raise RuntimeError(
+            "Pillow is required to build the historical map atlas. "
+            "Install it with: python -m pip install pillow"
+        ) from error
 
-    def pixel_ring(ring: list[list[float]]) -> list[tuple[float, float]]:
-        return [
-            (max(0.0, min(float(width), float(p[0]) * MAP_IMAGE_SCALE)),
-             max(0.0, min(float(height), float(p[1]) * MAP_IMAGE_SCALE)))
-            for p in ring
-        ]
+    scale = width / WIDTH
+    image = Image.new("RGBA", (width, height), (0, 0, 0, 0))
+    draw = ImageDraw.Draw(image)
 
-    def paint_polygon(ring: list[list[float]], color: tuple[int, int, int, int]) -> None:
-        points = pixel_ring(ring)
-        if len(points) < 3:
-            return
+    def pixel_ring(ring: list[list[float]]) -> list[tuple[int, int]]:
+        points: list[tuple[int, int]] = []
+        for point in ring:
+            x = max(0.0, min(float(width - 1), float(point[0]) * scale))
+            y = max(0.0, min(float(height - 1), float(point[1]) * scale))
+            points.append((round(x), round(y)))
+        return points
 
-        # Active-edge scan conversion: visit each polygon edge once, then update
-        # only the edges that cross the current scanline. This avoids re-walking
-        # every vertex for every row of a large country.
-        edge_table: dict[int, list[tuple[float, float, int]]] = {}
-        y_min = height
-        y_max = -1
-
-        previous = points[-1]
-        for current in points:
-            x1, y1 = previous
-            x2, y2 = current
-            previous = current
-
-            if abs(y2 - y1) < 1e-9:
-                continue
-
-            if y1 < y2:
-                low_x, low_y, high_x, high_y = x1, y1, x2, y2
-            else:
-                low_x, low_y, high_x, high_y = x2, y2, x1, y1
-
-            first_y = max(0, math.ceil(low_y - 0.5))
-            end_y = min(height, math.ceil(high_y - 0.5))
-            if end_y <= first_y:
-                continue
-
-            slope = (high_x - low_x) / (high_y - low_y)
-            first_scan_y = first_y + 0.5
-            first_x = low_x + (first_scan_y - low_y) * slope
-            edge_table.setdefault(first_y, []).append((first_x, slope, end_y))
-            y_min = min(y_min, first_y)
-            y_max = max(y_max, end_y)
-
-        if y_max <= y_min:
-            return
-
-        active_edges: list[list[float | int]] = []
-        rgba = bytes(color)
-        for y in range(y_min, y_max):
-            for first_x, slope, end_y in edge_table.get(y, []):
-                active_edges.append([first_x, slope, end_y])
-
-            active_edges = [edge for edge in active_edges if int(edge[2]) > y]
-            if not active_edges:
-                continue
-
-            active_edges.sort(key=lambda edge: float(edge[0]))
-            row_offset = y * width * 4
-            for index in range(0, len(active_edges) - 1, 2):
-                start_x = max(0, math.ceil(float(active_edges[index][0]) - 0.5))
-                end_x = min(width, math.ceil(float(active_edges[index + 1][0]) - 0.5))
-                if end_x > start_x:
-                    start = row_offset + start_x * 4
-                    end = row_offset + end_x * 4
-                    pixels[start:end] = rgba * (end_x - start_x)
-
-            for edge in active_edges:
-                edge[0] = float(edge[0]) + float(edge[1])
-    def draw_line(ring: list[list[float]], color: tuple[int, int, int, int]) -> None:
-        points = pixel_ring(ring)
-        if len(points) < 2:
-            return
-        rgba = bytes(color)
-        for index, point in enumerate(points):
-            nxt = points[(index + 1) % len(points)]
-            x0, y0 = round(point[0]), round(point[1])
-            x1, y1 = round(nxt[0]), round(nxt[1])
-            dx, dy = abs(x1 - x0), -abs(y1 - y0)
-            sx, sy = (1 if x0 < x1 else -1), (1 if y0 < y1 else -1)
-            error = dx + dy
-            while True:
-                for oy in (-1, 0, 1):
-                    py = y0 + oy
-                    if not 0 <= py < height:
-                        continue
-                    for ox in (-1, 0, 1):
-                        px = x0 + ox
-                        if 0 <= px < width:
-                            offset = (py * width + px) * 4
-                            pixels[offset:offset + 4] = rgba
-                if x0 == x1 and y0 == y1:
-                    break
-                twice = 2 * error
-                if twice >= dy:
-                    error += dy
-                    x0 += sx
-                if twice <= dx:
-                    error += dx
-
-    def parse_color(value: str) -> tuple[int, int, int, int]:
-        raw = str(value).strip().lstrip("#")
-        try:
-            if len(raw) != 6:
-                raise ValueError("invalid color")
-            return (int(raw[0:2], 16), int(raw[2:4], 16), int(raw[4:6], 16), 255)
-        except ValueError:
-            return (113, 134, 154, 255)
-
+    # Countries are already sorted from larger to smaller area, so islands and
+    # small states are painted after their surrounding landmasses.
     for country in countries:
-        fill = parse_color(str(country.get("color", "#71869a")))
-        for polygon in country.get("polygons", []):
-            paint_polygon(polygon.get("outer", []), fill)
-            for hole in polygon.get("holes", []):
-                paint_polygon(hole, (0, 0, 0, 0))
+        fill = parse_color(country.get("color", "#71869a"))
+        for polygon_data in country.get("polygons", []):
+            outer = pixel_ring(polygon_data.get("outer", []))
+            if len(outer) < 3:
+                continue
+            draw.polygon(outer, fill=fill)
+            for hole in polygon_data.get("holes", []):
+                hole_points = pixel_ring(hole)
+                if len(hole_points) >= 3:
+                    draw.polygon(hole_points, fill=(0, 0, 0, 0))
 
+    # Draw all borders after fills so coastlines and political boundaries stay
+    # crisp and consistent regardless of the order in which polygons overlap.
+    border_color = (9, 24, 39, 238)
     for country in countries:
-        for polygon in country.get("polygons", []):
-            draw_line(polygon.get("outer", []), (9, 24, 39, 238))
+        for polygon_data in country.get("polygons", []):
+            outer = pixel_ring(polygon_data.get("outer", []))
+            if len(outer) >= 3:
+                draw.line(
+                    outer + [outer[0]],
+                    fill=border_color,
+                    width=3,
+                    joint="curve",
+                )
 
     output_path.parent.mkdir(parents=True, exist_ok=True)
-    compressor = zlib.compressobj(level=9)
-    with output_path.open("wb") as file:
-        file.write(b"\x89PNG\r\n\x1a\n")
-        header = struct.pack(">IIBBBBB", width, height, 8, 6, 0, 0, 0)
-        file.write(_png_chunk(b"IHDR", header))
-        for y in range(height):
-            start = y * width * 4
-            row = b"\x00" + bytes(pixels[start:start + width * 4])
-            compressed = compressor.compress(row)
-            if compressed:
-                file.write(_png_chunk(b"IDAT", compressed))
-        file.write(_png_chunk(b"IDAT", compressor.flush()))
-        file.write(_png_chunk(b"IEND", b""))
-
+    image.save(output_path, format="PNG", optimize=True, compress_level=9)
 
 def build(map_date: str) -> dict[str, Any]:
     seeds = load_seed()
