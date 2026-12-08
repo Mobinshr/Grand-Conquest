@@ -1,0 +1,62 @@
+name: C# integration pilot
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - ".github/workflows/csharp-pilot.yml"
+      - "experiments/csharp-pilot/**"
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/csharp-pilot.yml"
+      - "experiments/csharp-pilot/**"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify-csharp-bridge:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up .NET 8 SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "8.0.x"
+
+      - name: Set up Godot 4.7.2 .NET
+        uses: solarlabyrinth/action-setup-godot@v3
+        with:
+          version: 4.7.2-stable
+          csharp: true
+          export-templates: false
+
+      - name: Build C# pilot
+        run: dotnet build experiments/csharp-pilot/CSharpPilot.csproj --configuration Release
+
+      - name: Import and compile Godot project
+        shell: bash
+        run: |
+          set -euo pipefail
+          timeout 120s godot --headless --path experiments/csharp-pilot --editor --quit 2>&1 | tee /tmp/csharp-pilot-import.log
+          if grep -Eq "SCRIPT ERROR:|Parse Error:|Compile Error:|ERROR:" /tmp/csharp-pilot-import.log; then
+            echo "Godot C# project import reported errors."
+            exit 1
+          fi
+
+      - name: Run GDScript-to-C# bridge smoke test
+        shell: bash
+        run: |
+          set -euo pipefail
+          timeout 60s godot --headless --path experiments/csharp-pilot --quit-after 10 2>&1 | tee /tmp/csharp-pilot-test.log
+          grep -Fq "C# bridge passed: GDScript successfully called C# supply calculations." /tmp/csharp-pilot-test.log
+          if grep -Eq "SCRIPT ERROR:|Parse Error:|Compile Error:|ERROR:" /tmp/csharp-pilot-test.log; then
+            echo "C# bridge smoke test reported errors."
+            exit 1
+          fi
