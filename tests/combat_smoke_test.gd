@@ -65,6 +65,12 @@ func _run_tests() -> void:
         "The country atlas cache must preserve the original map-space geometry."
     )
     map_cache_test._ensure_render_geometry_cache()
+    map_cache_test.set_country_controllers({"TST": "GER"})
+    assert(
+        map_cache_test._occupied_country_shapes.size() == 1
+        and str(map_cache_test._occupied_country_shapes[0].get("id", "")) == "TST",
+        "Only countries whose controller changed may enter the dynamic map overlay."
+    )
     map_cache_test.zoom_by(1.2)
     map_cache_test._ensure_render_geometry_cache()
     map_cache_test._pan(Vector2(18.0, 12.0))
@@ -115,7 +121,7 @@ func _run_tests() -> void:
         "Zooming must preserve the map coordinate beneath the focal point."
     )
     map_camera_test.zoom_by(100.0)
-    assert(is_equal_approx(map_camera_test._zoom, 12.0), "Map zoom must reach the new 12x upper limit.")
+    assert(is_equal_approx(map_camera_test._zoom, 24.0), "Map zoom must reach the 24x upper limit.")
     map_camera_test.zoom_by(0.00001)
     assert(is_equal_approx(map_camera_test._zoom, 0.65), "Map zoom must respect its lower limit.")
     map_camera_test.reset_view()
