@@ -57,20 +57,93 @@ func _run_tests() -> void:
     assert(
         map_cache_test._geometry_cache_rebuild_count == 1
         and map_cache_test._cached_country_geometry.size() == 1,
-        "Country screen geometry must be prepared on the first render-cache build."
+        "Visible country map-space geometry must be collected on the first cache build."
+    )
+    var cached_outer: PackedVector2Array = map_cache_test._cached_country_geometry[0]["shapes"][0]["polygons"][0]["outer"]
+    assert(
+        cached_outer.size() == 3 and cached_outer[0] == Vector2(100.0, 100.0),
+        "The map cache must keep original map-space vertices instead of screen-space copies."
     )
     map_cache_test._ensure_render_geometry_cache()
     assert(
         map_cache_test._geometry_cache_rebuild_count == 1,
-        "Repeated redraws at the same camera transform must reuse cached geometry."
+        "Repeated redraws at the same camera transform must reuse the visibility cache."
     )
     map_cache_test.zoom_by(1.2)
     map_cache_test._ensure_render_geometry_cache()
+    var zoomed_outer: PackedVector2Array = map_cache_test._cached_country_geometry[0]["shapes"][0]["polygons"][0]["outer"]
     assert(
-        map_cache_test._geometry_cache_rebuild_count == 2,
-        "Changing zoom must invalidate and rebuild screen-space geometry."
+        map_cache_test._geometry_cache_rebuild_count == 2
+        and zoomed_outer[0] == Vector2(100.0, 100.0),
+        "Zoom must refresh visibility without allocating transformed polygon vertices."
     )
     map_cache_test.free()
+
+    var map_camera_test = WorldMap.new()
+    map_camera_test.size = Vector2(1000.0, 500.0)
+    var zoom_anchor := Vector2(350.0, 180.0)
+    var map_point_before_zoom := map_camera_test._screen_to_map(zoom_anchor)
+    map_camera_test.zoom_by(2.0, zoom_anchor)
+    var map_point_after_zoom := map_camera_test._screen_to_map(zoom_anchor)
+    assert(
+        is_equal_approx(map_camera_test._zoom, 2.0)
+        and map_point_before_zoom.distance_to(map_point_after_zoom) < 0.01,
+        "Zooming must preserve the map coordinate beneath the focal point."
+    )
+    map_camera_test.zoom_by(100.0)
+    assert(is_equal_approx(map_camera_test._zoom, 4.5), "Map zoom must respect its upper limit.")
+    map_camera_test.zoom_by(0.00001)
+    assert(is_equal_approx(map_camera_test._zoom, 0.65), "Map zoom must respect its lower limit.")
+    map_camera_test.reset_view()
+    map_camera_test._pan(Vector2(300.0, 180.0))
+    assert(
+        map_camera_test._camera_offset.length() < 0.01,
+        "A map that already fits the viewport must not pan beyond its visible bounds."
+    )
+    map_camera_test.zoom_by(2.0)
+    map_camera_test._pan(Vector2(10000.0, 10000.0))
+    assert(
+        absf(map_camera_test._camera_offset.x) <= 250.01
+        and absf(map_camera_test._camera_offset.y) <= 125.01,
+        "At 2x zoom, camera panning must stop at the map edges."
+    )
+
+    var touch_first := InputEventScreenTouch.new()
+    touch_first.index = 0
+    touch_first.pressed = true
+    touch_first.position = Vector2(350.0, 250.0)
+    map_camera_test._handle_screen_touch(touch_first)
+    var touch_second := InputEventScreenTouch.new()
+    touch_second.index = 1
+    touch_second.pressed = true
+    touch_second.position = Vector2(550.0, 250.0)
+    map_camera_test._handle_screen_touch(touch_second)
+    var zoom_before_pinch := map_camera_test._zoom
+    var pinch_drag := InputEventScreenDrag.new()
+    pinch_drag.index = 1
+    pinch_drag.position = Vector2(750.0, 250.0)
+    pinch_drag.relative = Vector2(200.0, 0.0)
+    map_camera_test._handle_screen_drag(pinch_drag)
+    assert(
+        map_camera_test._zoom > zoom_before_pinch,
+        "Moving two fingers apart must zoom the map in."
+    )
+    var touch_release_first := InputEventScreenTouch.new()
+    touch_release_first.index = 0
+    touch_release_first.pressed = false
+    touch_release_first.position = Vector2(350.0, 250.0)
+    map_camera_test._handle_screen_touch(touch_release_first)
+    var touch_release_second := InputEventScreenTouch.new()
+    touch_release_second.index = 1
+    touch_release_second.pressed = false
+    touch_release_second.position = Vector2(750.0, 250.0)
+    map_camera_test._handle_screen_touch(touch_release_second)
+    assert(
+        map_camera_test._touch_points.is_empty()
+        and not map_camera_test._touch_gesture_active,
+        "A completed pinch must release its touch state cleanly."
+    )
+    map_camera_test.free()
 
     assert(AppUpdater.is_version_newer("1.0.5", "1.0.4"), "The updater must detect a newer semantic version.")
     assert(AppUpdater.is_version_newer("1.1.0", "1.0.9"), "The updater must compare numeric version segments.")
