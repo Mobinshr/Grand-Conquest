@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 import math
 import sys
 import struct
@@ -24,6 +25,45 @@ def web_mercator(lon: float, lat: float) -> list[float]:
 
 
 class HistoricalMapGeometryTests(unittest.TestCase):
+    def test_pinned_1939_snapshot_has_valid_country_geometry_and_4k_atlas(self) -> None:
+        snapshot_path = ROOT / "data" / "world_1939.json"
+        snapshot = json.loads(snapshot_path.read_text(encoding="utf-8"))
+        countries = snapshot.get("countries", [])
+        self.assertEqual(snapshot.get("source"), "CShapes 2.0")
+        self.assertEqual(snapshot.get("scenario_date"), "1939-09-01")
+        self.assertEqual(snapshot.get("country_count"), 171)
+        self.assertEqual(len(countries), 171)
+        self.assertIn("GER", {country.get("id") for country in countries})
+        self.assertIn("POL", {country.get("id") for country in countries})
+
+        polygon_count = 0
+        for country in countries:
+            for polygon_data in country.get("polygons", []):
+                polygon_count += 1
+                geometry = builder.Polygon(
+                    polygon_data.get("outer", []),
+                    polygon_data.get("holes", []),
+                )
+                self.assertTrue(
+                    geometry.is_valid,
+                    f"Invalid polygon in {country.get('id')}: {geometry.is_valid}",
+                )
+                min_x, min_y, max_x, max_y = geometry.bounds
+                self.assertGreaterEqual(min_x, -1e-6)
+                self.assertLessEqual(max_x, builder.WIDTH + 1e-6)
+                self.assertGreaterEqual(min_y, -1e-6)
+                self.assertLessEqual(max_y, builder.HEIGHT + 1e-6)
+        self.assertGreater(polygon_count, 1000)
+
+        atlas_path = ROOT / "data" / "world_1939_map.png"
+        self.assertTrue(atlas_path.is_file(), "The 4K country atlas must be generated.")
+        png = atlas_path.read_bytes()
+        width, height, depth, color_type = struct.unpack(">IIBB", png[16:26])
+        self.assertEqual(
+            (width, height, depth, color_type),
+            (4096, 2048, 8, 6),
+        )
+
     def test_equirectangular_projection_matches_two_to_one_world(self) -> None:
         self.assertEqual(builder.project(0.0, 0.0), (500.0, 250.0))
         self.assertEqual(builder.project(-180.0, 90.0), (0.0, 0.0))
