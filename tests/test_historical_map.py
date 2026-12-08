@@ -79,6 +79,10 @@ class HistoricalMapGeometryTests(unittest.TestCase):
         self.assertGreater(country["area"], 0.0)
 
     def test_map_atlas_preserves_land_and_transparent_ocean(self) -> None:
+        self.assertEqual(
+            (builder.MAP_IMAGE_WIDTH, builder.MAP_IMAGE_HEIGHT),
+            (4096, 2048),
+        )
         country = {
             "id": "TST",
             "color": "#ff0000",
@@ -88,29 +92,47 @@ class HistoricalMapGeometryTests(unittest.TestCase):
                 "holes": [],
             }],
         }
-        with tempfile.TemporaryDirectory() as directory:
-            output = Path(directory) / "map.png"
-            builder.build_country_map_image([country], output)
-            png = output.read_bytes()
-            self.assertEqual(png[:4], bytes([137, 80, 78, 71]))
-            width, height, depth, color_type = struct.unpack(">IIBB", png[16:26])
-            self.assertEqual((width, height, depth, color_type), (4096, 2048, 8, 6))
-            chunks = []
-            cursor = 8
-            while cursor < len(png):
-                length = struct.unpack(">I", png[cursor:cursor + 4])[0]
-                chunk_type = png[cursor + 4:cursor + 8]
-                chunks.append(png[cursor + 8:cursor + 8 + length] if chunk_type == b"IDAT" else b"")
-                cursor += 12 + length
-                if chunk_type == b"IEND":
-                    break
-            raw = zlib.decompress(b"".join(chunks))
-            stride = width * 4 + 1
-            def pixel(x: int, y: int) -> tuple[int, int, int, int]:
-                offset = y * stride + 1 + x * 4
-                return tuple(raw[offset:offset + 4])
-            self.assertEqual(pixel(4000, 1024), (255, 0, 0, 255))
-            self.assertEqual(pixel(2048, 1024)[3], 0)
+        original_size = (
+            builder.MAP_IMAGE_WIDTH,
+            builder.MAP_IMAGE_HEIGHT,
+            builder.MAP_IMAGE_SCALE,
+        )
+        try:
+            builder.MAP_IMAGE_WIDTH = 512
+            builder.MAP_IMAGE_HEIGHT = 256
+            builder.MAP_IMAGE_SCALE = 512 / builder.WIDTH
+            with tempfile.TemporaryDirectory() as directory:
+                output = Path(directory) / "map.png"
+                builder.build_country_map_image([country], output)
+                png = output.read_bytes()
+                self.assertEqual(png[:4], bytes([137, 80, 78, 71]))
+                width, height, depth, color_type = struct.unpack(">IIBB", png[16:26])
+                self.assertEqual((width, height, depth, color_type), (512, 256, 8, 6))
+                chunks = []
+                cursor = 8
+                while cursor < len(png):
+                    length = struct.unpack(">I", png[cursor:cursor + 4])[0]
+                    chunk_type = png[cursor + 4:cursor + 8]
+                    if chunk_type == b"IDAT":
+                        chunks.append(png[cursor + 8:cursor + 8 + length])
+                    cursor += 12 + length
+                    if chunk_type == b"IEND":
+                        break
+                raw = zlib.decompress(b"".join(chunks))
+                stride = width * 4 + 1
+
+                def pixel(x: int, y: int) -> tuple[int, int, int, int]:
+                    offset = y * stride + 1 + x * 4
+                    return tuple(raw[offset:offset + 4])
+
+                self.assertEqual(pixel(500, 128), (255, 0, 0, 255))
+                self.assertEqual(pixel(256, 128)[3], 0)
+        finally:
+            (
+                builder.MAP_IMAGE_WIDTH,
+                builder.MAP_IMAGE_HEIGHT,
+                builder.MAP_IMAGE_SCALE,
+            ) = original_size
 
 
 if __name__ == "__main__":
