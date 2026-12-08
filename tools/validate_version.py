@@ -82,6 +82,10 @@ if "WORLD_CHECK_INTERVAL" not in main_script:
     raise SystemExit("World simulation checks must be throttled below display refresh rate")
 if "_prepared_country_shapes" not in map_script or "_polygon_is_visible" not in map_script:
     raise SystemExit("World map geometry must be preprocessed and culled before redraw")
+if "if not show_detail:" in map_script:
+    raise SystemExit("World map references the undefined show_detail variable")
+if '"points": hole' not in map_script or 'hole_data.get(' not in map_script:
+    raise SystemExit("Country polygon holes must be stored and rendered using their prepared points")
 if "VISUAL_UPDATE_INTERVAL" not in army_script or "VISUAL_UPDATE_INTERVAL" not in air_naval_script:
     raise SystemExit("Moving unit map updates must be throttled for mobile performance")
 
