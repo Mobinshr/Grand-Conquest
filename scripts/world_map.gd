@@ -635,22 +635,6 @@ func _draw_country_fills() -> void:
             # the old vector overlay caused frame spikes and visual overlap.
             draw_texture_rect(_country_map_texture, Rect2(Vector2.ZERO, MAP_SIZE), false)
 
-            # Only countries whose controller changed need a dynamic overlay.
-            for shape in _occupied_country_shapes:
-                var country_id := str(shape.get("id", ""))
-                var controller_id := str(_country_controllers.get(country_id, country_id))
-                var occupying_fill := _country_color(controller_id)
-                occupying_fill.a = 0.34
-                for polygon_data in shape.get("polygons", []):
-                    if not _polygon_is_visible(
-                        polygon_data.get("bounds", Rect2()),
-                        wrap_offset,
-                        visible_map_rect
-                    ):
-                        continue
-                    var outer: PackedVector2Array = polygon_data.get("outer", PackedVector2Array())
-                    if outer.size() >= 3:
-                        draw_colored_polygon(outer, occupying_fill)
         else:
             # Editor fallback only. Release builds always generate and import the atlas.
             for shape in _prepared_country_shapes:
@@ -682,7 +666,20 @@ func _draw_country_fills() -> void:
 func _draw_country_borders() -> void:
     var scale := maxf(_unit_scale(), 0.001)
     var visible_map_rect := _get_visible_map_rect()
-    var draw_all_borders := _country_map_texture == null
+    var shapes_to_draw: Array = []
+
+    if _country_map_texture == null:
+        shapes_to_draw = _prepared_country_shapes
+    else:
+        var selected_shape: Dictionary = _country_shape_lookup.get(selected_country_id, {})
+        if not selected_shape.is_empty():
+            shapes_to_draw.append(selected_shape)
+        for shape in _occupied_country_shapes:
+            if str(shape.get("id", "")) != selected_country_id:
+                shapes_to_draw.append(shape)
+
+    if shapes_to_draw.is_empty():
+        return
 
     for wrap_group in _cached_country_geometry:
         var wrap_offset := float(wrap_group.get("offset", 0.0))
@@ -690,15 +687,13 @@ func _draw_country_borders() -> void:
             continue
 
         draw_set_transform(_map_draw_origin(wrap_offset), 0.0, Vector2.ONE * scale)
-        for shape in wrap_group.get("shapes", []):
+        for shape in shapes_to_draw:
             var country_id := str(shape.get("id", ""))
             var controller_id := str(_country_controllers.get(country_id, country_id))
             var is_selected := country_id == selected_country_id
             var is_occupied := controller_id != country_id
-            if not draw_all_borders and not is_selected and not is_occupied:
-                continue
-
             var border_segments := PackedVector2Array()
+
             for polygon_data in shape.get("polygons", []):
                 if not _polygon_is_visible(
                     polygon_data.get("bounds", Rect2()),
@@ -734,7 +729,6 @@ func _draw_country_borders() -> void:
             draw_multiline(border_segments, border_color, line_width / scale, true)
 
     draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
-
 
 
 func _draw_country_labels() -> void:
