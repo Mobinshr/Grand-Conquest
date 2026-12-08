@@ -692,12 +692,39 @@ def build(map_date: str) -> dict[str, Any]:
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--date", default=os.environ.get("MAP_DATE", "1939-09-01"))
+    parser.add_argument(
+        "--refresh",
+        action="store_true",
+        help="Fetch a fresh dated snapshot from CShapes instead of using the pinned local snapshot.",
+    )
     args = parser.parse_args()
     if len(args.date) != 10 or args.date[4] != "-" or args.date[7] != "-":
         parser.error("--date must use YYYY-MM-DD format")
 
     try:
-        payload = build(args.date)
+        payload = None
+        if OUTPUT_FILE.exists() and not args.refresh:
+            try:
+                cached_payload = json.loads(OUTPUT_FILE.read_text(encoding="utf-8"))
+                cached_countries = cached_payload.get("countries", [])
+                cached_ids = {str(country.get("id", "")) for country in cached_countries}
+                if (
+                    cached_payload.get("scenario_date") == args.date
+                    and cached_payload.get("source") == "CShapes 2.0"
+                    and len(cached_countries) >= 40
+                    and {"GER", "POL"}.issubset(cached_ids)
+                ):
+                    payload = cached_payload
+                    print(
+                        f"Using pinned CShapes 2.0 snapshot: "
+                        f"{len(cached_countries)} countries for {args.date}."
+                    )
+            except (OSError, json.JSONDecodeError, AttributeError, TypeError):
+                payload = None
+
+        if payload is None:
+            payload = build(args.date)
+
         OUTPUT_FILE.parent.mkdir(parents=True, exist_ok=True)
         with OUTPUT_FILE.open("w", encoding="utf-8") as file:
             json.dump(payload, file, ensure_ascii=False, separators=(",", ":"))
