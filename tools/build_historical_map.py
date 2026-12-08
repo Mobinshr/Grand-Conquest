@@ -494,10 +494,12 @@ def _png_chunk(chunk_type: bytes, payload: bytes) -> bytes:
 def build_country_map_image(
     countries: list[dict[str, Any]],
     output_path: Path = OUTPUT_MAP_IMAGE,
-    width: int = MAP_IMAGE_WIDTH,
-    height: int = MAP_IMAGE_HEIGHT,
+    width: int | None = None,
+    height: int | None = None,
 ) -> None:
     """Rasterize the pinned country polygons efficiently with Pillow."""
+    width = MAP_IMAGE_WIDTH if width is None else width
+    height = MAP_IMAGE_HEIGHT if height is None else height
     try:
         from PIL import Image, ImageDraw
     except ImportError as error:
