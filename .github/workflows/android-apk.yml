@@ -234,10 +234,10 @@ jobs:
           print("Pinned CShapes snapshot verified: 171 countries.")
           PY
 
-      - name: Build historical September 1939 world map
+      - name: Generate 4K atlas from pinned 1939 snapshot
         env:
           PYTHONUNBUFFERED: "1"
-        run: timeout 300s python3 tools/build_historical_map.py
+        run: timeout 60s python3 tools/build_cached_map_atlas.py
 
       - name: Upload generated world map atlas for visual QA
         if: github.event_name == 'pull_request'
