@@ -105,12 +105,13 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          mkdir -p experiments/csharp-pilot/build
+          cd experiments/csharp-pilot
+          mkdir -p build
           timeout --signal=TERM --kill-after=30s 600s \
-            godot --headless --path experiments/csharp-pilot \
+            godot --headless --path . \
               --export-release "Android" \
-              experiments/csharp-pilot/build/Grand-Conquest-CSharp-Pilot.apk
-          APK="experiments/csharp-pilot/build/Grand-Conquest-CSharp-Pilot.apk"
+              build/Grand-Conquest-CSharp-Pilot.apk
+          APK="build/Grand-Conquest-CSharp-Pilot.apk"
           test -s "$APK"
           # Godot 4.7.2 may return exit code 0 even when managed export fails;
           # require the actual C# project assembly in the produced APK.
