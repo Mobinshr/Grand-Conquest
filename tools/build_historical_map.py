@@ -19,12 +19,15 @@ import urllib.request
 from pathlib import Path
 from typing import Any
 
+from PIL import Image, ImageDraw, ImageColor
+from shapely.affinity import translate
 from shapely.geometry import Polygon, box
 from shapely.validation import make_valid
 
 ROOT = Path(__file__).resolve().parents[1]
 SEED_FILE = ROOT / "data" / "countries.json"
 OUTPUT_FILE = ROOT / "data" / "world_1939.json"
+OUTPUT_MAP_IMAGE = ROOT / "data" / "world_1939_map.png"
 FEATURE_SERVER = (
     "https://services1.arcgis.com/DIcffHalFljSYvfk/arcgis/rest/services/"
     "Map_uten_landegrenser_WFL1/FeatureServer/18/query"
@@ -98,6 +101,9 @@ MAJOR_IDS = {
 WIDTH = 1000.0
 HEIGHT = 500.0
 MAX_MERCATOR_LAT = 85.05112878
+MAP_IMAGE_WIDTH = 4096
+MAP_IMAGE_HEIGHT = 2048
+MAP_IMAGE_SCALE = MAP_IMAGE_WIDTH / WIDTH
 SIMPLIFY_TOLERANCE = 0.65
 
 
