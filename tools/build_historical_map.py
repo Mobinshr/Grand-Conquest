@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build a lightweight Web-Mercator country map valid on 1939-09-01.
+"""Build a lightweight equirectangular historical country map valid on 1939-09-01.
 
 The boundary data comes from CShapes 2.0 (CC BY-NC-SA 4.0).
 This script downloads only the dated features needed by the game and writes
