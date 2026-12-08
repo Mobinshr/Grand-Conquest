@@ -174,11 +174,27 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Install map geometry dependency
-        run: python -m pip install --disable-pip-version-check "shapely>=2.0,<3"
+      - name: Install map geometry and raster dependencies
+        run: python -m pip install --disable-pip-version-check "shapely>=2.0,<3" "Pillow>=11,<13"
+
+      - name: Restore generated historical world map
+        id: historical_map_cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            data/world_1939.json
+            data/world_1939_map.png
+          key: grand-conquest-world-map-1939-v3-${{ hashFiles('tools/build_historical_map.py', 'data/countries.json') }}
 
       - name: Build historical September 1939 world map
-        run: timeout 300s python3 tools/build_historical_map.py
+        if: steps.historical_map_cache.outputs.cache-hit != 'true'
+        run: timeout --signal=TERM --kill-after=30s 600s python3 -u tools/build_historical_map.py
+
+      - name: Validate generated historical map and atlas
+        run: python3 tools/validate_historical_map.py
+
+      - name: Run historical geometry regression tests
+        run: python3 -m unittest discover -s tests -p "test_*.py" -v
 
       - name: Upload generated world map atlas for visual QA
         if: github.event_name == 'pull_request'
@@ -190,7 +206,10 @@ jobs:
           retention-days: 7
 
       - name: Import Godot project resources
-        run: timeout 90s godot --headless --editor --path . --quit
+        run: timeout --signal=TERM --kill-after=15s 120s godot --headless --editor --path . --quit
+
+      - name: Run Godot gameplay and map smoke tests
+        run: timeout --signal=TERM --kill-after=15s 180s godot --headless --path . --script res://tests/combat_smoke_test.gd
 
       - name: Restore Android Gradle template and dependency cache
         uses: actions/cache@v4
