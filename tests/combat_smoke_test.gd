@@ -108,6 +108,26 @@ func _run_tests() -> void:
         "At 2x zoom, camera panning must stop at the map edges."
     )
 
+    map_camera_test.reset_view()
+    assert(
+        map_camera_test._handle_zoom_control_tap(map_camera_test._zoom_in_button_rect().get_center())
+        and map_camera_test._zoom > 1.0,
+        "The on-map plus control must zoom in when tapped."
+    )
+    assert(
+        map_camera_test._handle_zoom_control_tap(map_camera_test._zoom_out_button_rect().get_center())
+        and is_equal_approx(map_camera_test._zoom, 1.0),
+        "The on-map minus control must zoom out when tapped."
+    )
+    map_camera_test.zoom_by(2.0)
+    assert(
+        map_camera_test._handle_zoom_control_tap(map_camera_test._zoom_badge_rect().get_center())
+        and is_equal_approx(map_camera_test._zoom, 1.0)
+        and map_camera_test._camera_offset.length() < 0.01,
+        "Tapping the zoom percentage must reset the map camera."
+    )
+    map_camera_test.zoom_by(2.0)
+
     var touch_first := InputEventScreenTouch.new()
     touch_first.index = 0
     touch_first.pressed = true
