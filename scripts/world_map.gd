@@ -618,6 +618,32 @@ func _draw_country_fills() -> void:
             # One pre-rendered 4K atlas replaces thousands of per-frame polygon
             # draw calls. The texture contains only land, so ocean overlays remain visible.
             draw_texture_rect(_country_map_texture, Rect2(Vector2.ZERO, MAP_SIZE), false)
+
+            # At close zoom levels, redraw only the visible country fragments
+            # from vectors so coastlines remain crisp beyond the atlas resolution.
+            if _zoom >= 2.5:
+                for shape in _prepared_country_shapes:
+                    var country_id := str(shape.get("id", ""))
+                    var controller_id := str(_country_controllers.get(country_id, country_id))
+                    var fill: Color = _country_colors.get(country_id, Color("#71869a"))
+                    if controller_id != country_id:
+                        fill = _country_color(controller_id).darkened(0.05)
+                    if country_id == selected_country_id:
+                        fill = fill.lightened(0.14)
+
+                    for polygon_data in shape.get("polygons", []):
+                        if not _polygon_is_visible(
+                            polygon_data.get("bounds", Rect2()),
+                            wrap_offset,
+                            visible_map_rect
+                        ):
+                            continue
+                        var outer: PackedVector2Array = polygon_data.get("outer", PackedVector2Array())
+                        if outer.size() >= 3:
+                            draw_colored_polygon(outer, fill)
+                            for hole in polygon_data.get("holes", []):
+                                if hole is PackedVector2Array and hole.size() >= 3:
+                                    draw_colored_polygon(hole, OCEAN_COLOR)
         else:
             # Safe fallback for editor sessions before the historical atlas is generated.
             for shape in _prepared_country_shapes:
@@ -671,7 +697,7 @@ func _draw_country_fills() -> void:
 func _draw_country_borders() -> void:
     var scale := maxf(_unit_scale(), 0.001)
     var visible_map_rect := _get_visible_map_rect()
-    var draw_all_borders := _country_map_texture == null
+    var draw_all_borders := _country_map_texture == null or _zoom >= 2.5
 
     for wrap_group in _cached_country_geometry:
         var wrap_offset := float(wrap_group.get("offset", 0.0))
