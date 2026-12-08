@@ -174,10 +174,10 @@ jobs:
         run: python -m pip install --disable-pip-version-check "shapely>=2.0,<3"
 
       - name: Test world projection, dateline splitting and map atlas
-        run: python3 tests/test_historical_map.py
+        run: timeout 90s python3 tests/test_historical_map.py
 
       - name: Build historical September 1939 world map
-        run: python3 tools/build_historical_map.py
+        run: timeout 300s python3 tools/build_historical_map.py
 
       - name: Upload generated world map atlas for visual QA
         if: github.event_name == 'pull_request'
