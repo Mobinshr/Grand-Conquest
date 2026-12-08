@@ -138,7 +138,7 @@ func _run_tests() -> void:
     touch_second.pressed = true
     touch_second.position = Vector2(550.0, 250.0)
     map_camera_test._handle_screen_touch(touch_second)
-    var zoom_before_pinch := map_camera_test._zoom
+    var zoom_before_pinch: float = map_camera_test._zoom
     var pinch_drag := InputEventScreenDrag.new()
     pinch_drag.index = 1
     pinch_drag.position = Vector2(750.0, 250.0)
