@@ -11,6 +11,3 @@ Thumbs.db
 android/.gradle/
 android/build/
 android/.cxx/
-
-# Generated historical map (recreate with tools/build_historical_map.py)
-data/world_1939.json
