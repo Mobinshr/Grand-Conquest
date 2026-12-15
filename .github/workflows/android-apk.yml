@@ -374,6 +374,48 @@ jobs:
               -F prerelease=false -f make_latest=false >/dev/null
           done < <(gh api --paginate --jq '.[].id' "repos/${GITHUB_REPOSITORY}/releases?per_page=100")
 
+      - name: Prepare release notes from the matching changelog section
+        id: release_notes
+        if: github.event_name != 'pull_request'
+        env:
+          VERSION_NAME: ${{ steps.app_version.outputs.name }}
+          VERSION_CODE: ${{ steps.app_version.outputs.code }}
+        run: |
+          python3 - <<'PY'
+          import os
+          import re
+          from pathlib import Path
+
+          version = os.environ["VERSION_NAME"]
+          version_code = os.environ["VERSION_CODE"]
+          changelog = Path("CHANGELOG.md").read_text(encoding="utf-8")
+          lines = changelog.splitlines()
+          header = re.compile(rf"^##\\s+{re.escape(version)}(?:\\s+-.*)?\\s*$")
+          start = next((i for i, line in enumerate(lines) if header.match(line.strip())), None)
+          if start is None:
+              raise SystemExit(f"CHANGELOG.md is missing the exact {version} release section.")
+          end = next((i for i in range(start + 1, len(lines)) if lines[i].startswith("## ")), len(lines))
+          changes = [line.rstrip() for line in lines[start + 1:end] if line.strip()]
+          if not changes or not any(line.lstrip().startswith(("-", "*")) for line in changes):
+              raise SystemExit(f"CHANGELOG.md section {version} contains no release changes.")
+
+          body = "\n".join([
+              "## Changes",
+              *changes,
+              "",
+              f"- App version: {version}",
+              f"- Version code: {version_code}",
+              "- Package: com.mobinshr.grandconquest",
+              "- Minimum Android: 8.0 (API 26)",
+          ])
+          delimiter = "GRAND_CONQUEST_RELEASE_NOTES"
+          if delimiter in body:
+              raise SystemExit("Release notes unexpectedly contain the output delimiter.")
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
+              output.write(f"body<<{delimiter}\n{body}\n{delimiter}\n")
+          print(f"Prepared release notes from CHANGELOG.md section {version}.")
+          PY
+
       - name: Publish APK GitHub Release
         if: github.event_name != 'pull_request'
         uses: softprops/action-gh-release@v2
@@ -384,15 +426,7 @@ jobs:
           prerelease: false
           make_latest: true
           fail_on_unmatched_files: true
-          body: |
-            - افزایش بزرگ‌نمایی نقشه تا ۲۴ برابر و بهبود زوم دو‌انگشتی و زوم حول نقطهٔ لمس.
-            - بازسازی نقشهٔ تاریخی ۱ سپتامبر ۱۹۳۹ بر پایهٔ دادهٔ مرزبندی ۱۷۱ کشور و اطلس ثابت ۴K.
-            - حذف رسم سنگین چندضلعی‌های کشورها هنگام حرکت و بزرگ‌نمایی برای کاهش لگ و جلوگیری از هم‌پوشانی مرزها.
-            - بهبود نمایش مرز کشورهای اشغال‌شده و کشور انتخاب‌شده، همراه با آزمون‌های هندسه و دوربین نقشه.
-            - App version: ${{ steps.app_version.outputs.name }}
-            - Version code: ${{ steps.app_version.outputs.code }}
-            - Package: com.mobinshr.grandconquest
-            - Minimum Android: 8.0 (API 26)
+          body: ${{ steps.release_notes.outputs.body }}
           files: build/${{ steps.app_version.outputs.apk_name }}
           overwrite_files: true
         env:
