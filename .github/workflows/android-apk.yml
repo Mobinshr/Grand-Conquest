@@ -376,7 +376,6 @@ jobs:
 
       - name: Prepare release notes from the matching changelog section
         id: release_notes
-        if: github.event_name != 'pull_request'
         env:
           VERSION_NAME: ${{ steps.app_version.outputs.name }}
           VERSION_CODE: ${{ steps.app_version.outputs.code }}
