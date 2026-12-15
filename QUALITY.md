@@ -1,21 +1,26 @@
 # Quality Assurance Standard
 
-This repository follows the Mobin Apps QA baseline.
+Grand Conquest follows the Mobin Apps QA baseline. The required GitHub check is **Quality Gate / quality** and runs for relevant pull requests, pushes to `main`, and manual dispatch.
 
 ## Automated checks
 
-The **Quality Gate** workflow runs for pull requests targeting `main`, every push to `main`, and manual dispatch. The check is named **Quality Gate / quality**.
-
-- Rebuild the September 1939 map data.
-- Validate `project.godot`, Android export metadata, the in-game version display, and README release metadata with `tools/validate_version.py`.
-- Import project resources and launch the game headlessly.
-- Run the gameplay smoke-test script.
-- The Android release workflow repeats version validation, gameplay checks, APK export, package/version validation, and permanent signing-certificate verification before publishing.
+- Validate that `project.godot`, the Android export preset, the in-game version, and Settings version code agree.
+- Validate the shared equirectangular 1000×500 coordinate contract for country seeds, provinces, armies, and air/naval units.
+- Check that polygon holes are prepared as point arrays and used by both the fallback renderer and country hit-testing.
+- Verify the pinned CShapes 2.0 snapshot for 1 September 1939 and generate the 4096×2048 country atlas.
+- Import Godot resources in headless mode to detect missing assets and script parse errors.
+- Run historical geometry and atlas regression tests.
+- Run camera tests for map zoom, pan, focal-point stability, and spatial culling.
+- Run gameplay smoke tests covering map selection, polygon holes, movement, combat, AI, economy, logistics, air/naval operations, diplomacy, and save/load. Failed checks return a non-zero process exit code.
+- The Android release workflow separately exports the APK and verifies package/version metadata and the permanent Mobin Apps signing certificate before publication.
 
 ## Manual device checks still required
 
-- Verify touch selection, map panning/zooming, country selection, unit movement and time controls on an Android device.
-- Check performance, memory use, rendering and orientation on lower-end devices.
+These checks cannot be fully simulated by GitHub-hosted CI:
+
+- Verify map rendering, country and province selection, and touch behaviour on a physical Android device.
+- Check zoom and pan performance, FPS, memory use, heat, and orientation on lower-end devices.
 - Play a longer scenario to catch state and gameplay issues not covered by smoke tests.
+- Verify that the game remains responsive after saving, loading, switching menus, and resuming a long-running scenario.
 
 Passing CI does not replace testing the game on physical Android devices.
