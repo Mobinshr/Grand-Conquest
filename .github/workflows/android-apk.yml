@@ -390,7 +390,7 @@ jobs:
           version_code = os.environ["VERSION_CODE"]
           changelog = Path("CHANGELOG.md").read_text(encoding="utf-8")
           lines = changelog.splitlines()
-          header = re.compile(rf"^##\\s+{re.escape(version)}(?:\\s+-.*)?\\s*$")
+          header = re.compile(rf"^##\s+{re.escape(version)}(?:\s+-.*)?\s*$")
           start = next((i for i, line in enumerate(lines) if header.match(line.strip())), None)
           if start is None:
               raise SystemExit(f"CHANGELOG.md is missing the exact {version} release section.")
