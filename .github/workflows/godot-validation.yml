@@ -7,36 +7,8 @@ concurrency:
 on:
   push:
     branches: [main]
-    paths:
-      - ".github/workflows/**"
-      - "project.godot"
-      - "export_presets.cfg"
-      - "scripts/**"
-      - "scenes/**"
-      - "data/**"
-      - "tests/**"
-      - "tools/**"
-      - "assets/**"
-      - "DATA_SOURCES.md"
-      - "README.md"
-      - "CHANGELOG.md"
-      - "QUALITY.md"
   pull_request:
     branches: [main]
-    paths:
-      - ".github/workflows/**"
-      - "project.godot"
-      - "export_presets.cfg"
-      - "scripts/**"
-      - "scenes/**"
-      - "data/**"
-      - "tests/**"
-      - "tools/**"
-      - "assets/**"
-      - "DATA_SOURCES.md"
-      - "README.md"
-      - "CHANGELOG.md"
-      - "QUALITY.md"
   workflow_dispatch:
 
 permissions:
