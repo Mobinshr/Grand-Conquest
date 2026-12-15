@@ -1,4 +1,5 @@
 from pathlib import Path
+import json
 import re
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -82,6 +83,121 @@ if "WORLD_CHECK_INTERVAL" not in main_script:
     raise SystemExit("World simulation checks must be throttled below display refresh rate")
 if "_prepared_country_shapes" not in map_script or "_polygon_is_visible" not in map_script:
     raise SystemExit("World map geometry must be preprocessed and culled before redraw")
+if '"points": hole' not in map_script or 'hole_data.get(' not in map_script:
+    raise SystemExit("Prepared polygon holes must be read from their points field for drawing and hit testing")
+def validate_map_point(point, label: str) -> None:
+    if not isinstance(point, list) or len(point) != 2:
+        raise SystemExit(f"{label} must be a two-value [x, y] coordinate")
+    try:
+        x, y = float(point[0]), float(point[1])
+    except (TypeError, ValueError):
+        raise SystemExit(f"{label} contains a non-numeric coordinate")
+    if not (0.0 <= x <= 1000.0 and 0.0 <= y <= 500.0):
+        raise SystemExit(f"{label} falls outside the 1000x500 world map: {point}")
+
+
+coordinate_contracts = {
+    "countries.json": {
+        "collections": {"countries": ("label", "capital_position")},
+        "polygons": {"countries": "polygon"},
+    },
+    "provinces.json": {
+        "collections": {"provinces": ("center",)},
+        "polygons": {"provinces": "polygon"},
+    },
+    "armies.json": {
+        "collections": {"armies": ("position",)},
+        "polygons": {},
+    },
+    "air_naval.json": {
+        "collections": {
+            "air_wings": ("position",),
+            "fleets": ("position",),
+        },
+        "polygons": {},
+    },
+}
+
+for coordinate_file, contract in coordinate_contracts.items():
+    coordinate_path = ROOT / "data" / coordinate_file
+    with coordinate_path.open("r", encoding="utf-8") as handle:
+        coordinate_data = json.load(handle)
+    if coordinate_data.get("coordinate_system") != "equirectangular-1000x500":
+        raise SystemExit(
+            f"{coordinate_file} must use the shared equirectangular 1000x500 map coordinate system"
+        )
+
+    for collection_name, point_fields in contract["collections"].items():
+        entries = coordinate_data.get(collection_name, [])
+        if not isinstance(entries, list):
+            raise SystemExit(f"{coordinate_file}.{collection_name} must be a list")
+        for entry in entries:
+            if not isinstance(entry, dict):
+                raise SystemExit(f"{coordinate_file}.{collection_name} contains an invalid entry")
+            for point_field in point_fields:
+                if point_field in entry:
+                    validate_map_point(
+                        entry[point_field],
+                        f"{coordinate_file}.{collection_name}.{entry.get('id', '?')}.{point_field}",
+                    )
+
+    for collection_name, polygon_field in contract["polygons"].items():
+        for entry in coordinate_data.get(collection_name, []):
+            for point_index, point in enumerate(entry.get(polygon_field, [])):
+                validate_map_point(
+                    point,
+                    f"{coordinate_file}.{collection_name}.{entry.get('id', '?')}.{polygon_field}[{point_index}]",
+                )
+# The generated historical boundary map must use the same coordinate
+# system as the operational provinces, army counters and seed capital positions.
+with (ROOT / "data" / "world_1939.json").open("r", encoding="utf-8") as handle:
+    historical_map = json.load(handle)
+if historical_map.get("scenario_date") != "1939-09-01":
+    raise SystemExit("Generated historical map must use the 1 September 1939 scenario date")
+if "equirectangular" not in str(historical_map.get("projection", "")).lower():
+    raise SystemExit("Generated historical map must use the shared equirectangular projection")
+historical_countries = historical_map.get("countries", [])
+if len(historical_countries) != 171:
+    raise SystemExit("Generated historical map must contain the pinned 171-country CShapes snapshot")
+
+seed_path = ROOT / "data" / "countries.json"
+with seed_path.open("r", encoding="utf-8") as handle:
+    seed_data = json.load(handle)
+seed_by_id = {str(item.get("id", "")): item for item in seed_data.get("countries", [])}
+historical_ids = set()
+for country in historical_countries:
+    country_id = str(country.get("id", ""))
+    if not country_id or country_id in historical_ids:
+        raise SystemExit("Generated historical country IDs must be present and unique")
+    historical_ids.add(country_id)
+
+    capital = country.get("capital_position", [])
+    if capital:
+        validate_map_point(capital, f"world_1939.json.{country_id}.capital_position")
+        seed_capital = seed_by_id.get(country_id, {}).get("capital_position", [])
+        if seed_capital:
+            validate_map_point(seed_capital, f"countries.json.{country_id}.capital_position")
+            if max(abs(float(capital[i]) - float(seed_capital[i])) for i in range(2)) > 1.0:
+                raise SystemExit(
+                    f"{country_id} capital coordinates disagree between the historical map and seed data"
+                )
+
+    label = country.get("label", [])
+    if label:
+        validate_map_point(label, f"world_1939.json.{country_id}.label")
+
+    for polygon_index, polygon in enumerate(country.get("polygons", [])):
+        for ring_name in ("outer", "holes"):
+            rings = [polygon.get(ring_name, [])] if ring_name == "outer" else polygon.get(ring_name, [])
+            for ring_index, ring in enumerate(rings):
+                for point_index, point in enumerate(ring):
+                    validate_map_point(
+                        point,
+                        f"world_1939.json.{country_id}.polygons[{polygon_index}].{ring_name}[{ring_index}][{point_index}]",
+                    )
+if not {"GER", "POL", "GBR", "FRA", "SOV"}.issubset(historical_ids):
+    raise SystemExit("Generated historical map is missing one or more key 1939 countries")
+
 if "VISUAL_UPDATE_INTERVAL" not in army_script or "VISUAL_UPDATE_INTERVAL" not in air_naval_script:
     raise SystemExit("Moving unit map updates must be throttled for mobile performance")
 

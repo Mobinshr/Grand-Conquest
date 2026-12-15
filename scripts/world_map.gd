@@ -656,8 +656,12 @@ func _draw_country_fills() -> void:
                     var outer: PackedVector2Array = polygon_data.get("outer", PackedVector2Array())
                     if outer.size() >= 3:
                         draw_colored_polygon(outer, fill)
-                        for hole in polygon_data.get("holes", []):
-                            if hole is PackedVector2Array and hole.size() >= 3:
+                        for hole_data in polygon_data.get("holes", []):
+                            var hole: PackedVector2Array = hole_data.get(
+                                "points",
+                                PackedVector2Array()
+                            )
+                            if hole.size() >= 3:
                                 draw_colored_polygon(hole, OCEAN_COLOR)
 
     draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
@@ -830,11 +834,14 @@ func _country_contains(map_point: Vector2, country_shape: Dictionary) -> bool:
             if not Geometry2D.is_point_in_polygon(test_point, outer):
                 continue
             var inside_hole := false
-            for hole in holes:
-                if hole is PackedVector2Array and hole.size() >= 3:
-                    if Geometry2D.is_point_in_polygon(test_point, hole):
-                        inside_hole = true
-                        break
+            for hole_data in holes:
+                var hole: PackedVector2Array = hole_data.get(
+                    "points",
+                    PackedVector2Array()
+                )
+                if hole.size() >= 3 and Geometry2D.is_point_in_polygon(test_point, hole):
+                    inside_hole = true
+                    break
             if not inside_hole:
                 return true
     return false
@@ -1362,7 +1369,7 @@ func _handle_zoom_control_tap(screen_point: Vector2) -> bool:
         zoom_by(1.55, size * 0.5)
         return true
     if _zoom_out_button_rect().has_point(screen_point):
-        zoom_by(0.68, size * 0.5)
+        zoom_by(1.0 / 1.55, size * 0.5)
         return true
     if _zoom_badge_rect().has_point(screen_point):
         reset_view()
