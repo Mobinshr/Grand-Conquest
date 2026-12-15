@@ -85,7 +85,40 @@ if "_prepared_country_shapes" not in map_script or "_polygon_is_visible" not in 
     raise SystemExit("World map geometry must be preprocessed and culled before redraw")
 if '"points": hole' not in map_script or 'hole_data.get(' not in map_script:
     raise SystemExit("Prepared polygon holes must be read from their points field for drawing and hit testing")
-for coordinate_file in ("countries.json", "provinces.json", "armies.json", "air_naval.json"):
+def validate_map_point(point, label: str) -> None:
+    if not isinstance(point, list) or len(point) != 2:
+        raise SystemExit(f"{label} must be a two-value [x, y] coordinate")
+    try:
+        x, y = float(point[0]), float(point[1])
+    except (TypeError, ValueError):
+        raise SystemExit(f"{label} contains a non-numeric coordinate")
+    if not (0.0 <= x <= 1000.0 and 0.0 <= y <= 500.0):
+        raise SystemExit(f"{label} falls outside the 1000x500 world map: {point}")
+
+
+coordinate_contracts = {
+    "countries.json": {
+        "collections": {"countries": ("label", "capital_position")},
+        "polygons": {"countries": "polygon"},
+    },
+    "provinces.json": {
+        "collections": {"provinces": ("center",)},
+        "polygons": {"provinces": "polygon"},
+    },
+    "armies.json": {
+        "collections": {"armies": ("position",)},
+        "polygons": {},
+    },
+    "air_naval.json": {
+        "collections": {
+            "air_wings": ("position",),
+            "fleets": ("position",),
+        },
+        "polygons": {},
+    },
+}
+
+for coordinate_file, contract in coordinate_contracts.items():
     coordinate_path = ROOT / "data" / coordinate_file
     with coordinate_path.open("r", encoding="utf-8") as handle:
         coordinate_data = json.load(handle)
@@ -93,6 +126,28 @@ for coordinate_file in ("countries.json", "provinces.json", "armies.json", "air_
         raise SystemExit(
             f"{coordinate_file} must use the shared equirectangular 1000x500 map coordinate system"
         )
+
+    for collection_name, point_fields in contract["collections"].items():
+        entries = coordinate_data.get(collection_name, [])
+        if not isinstance(entries, list):
+            raise SystemExit(f"{coordinate_file}.{collection_name} must be a list")
+        for entry in entries:
+            if not isinstance(entry, dict):
+                raise SystemExit(f"{coordinate_file}.{collection_name} contains an invalid entry")
+            for point_field in point_fields:
+                if point_field in entry:
+                    validate_map_point(
+                        entry[point_field],
+                        f"{coordinate_file}.{collection_name}.{entry.get('id', '?')}.{point_field}",
+                    )
+
+    for collection_name, polygon_field in contract["polygons"].items():
+        for entry in coordinate_data.get(collection_name, []):
+            for point_index, point in enumerate(entry.get(polygon_field, [])):
+                validate_map_point(
+                    point,
+                    f"{coordinate_file}.{collection_name}.{entry.get('id', '?')}.{polygon_field}[{point_index}]",
+                )
 if "VISUAL_UPDATE_INTERVAL" not in army_script or "VISUAL_UPDATE_INTERVAL" not in air_naval_script:
     raise SystemExit("Moving unit map updates must be throttled for mobile performance")
 
