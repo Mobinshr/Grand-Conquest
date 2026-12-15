@@ -148,6 +148,56 @@ for coordinate_file, contract in coordinate_contracts.items():
                     point,
                     f"{coordinate_file}.{collection_name}.{entry.get('id', '?')}.{polygon_field}[{point_index}]",
                 )
+# The generated historical boundary map must use the same coordinate
+# system as the operational provinces, army counters and seed capital positions.
+with (ROOT / "data" / "world_1939.json").open("r", encoding="utf-8") as handle:
+    historical_map = json.load(handle)
+if historical_map.get("scenario_date") != "1939-09-01":
+    raise SystemExit("Generated historical map must use the 1 September 1939 scenario date")
+if "equirectangular" not in str(historical_map.get("projection", "")).lower():
+    raise SystemExit("Generated historical map must use the shared equirectangular projection")
+historical_countries = historical_map.get("countries", [])
+if len(historical_countries) != 171:
+    raise SystemExit("Generated historical map must contain the pinned 171-country CShapes snapshot")
+
+seed_path = ROOT / "data" / "countries.json"
+with seed_path.open("r", encoding="utf-8") as handle:
+    seed_data = json.load(handle)
+seed_by_id = {str(item.get("id", "")): item for item in seed_data.get("countries", [])}
+historical_ids = set()
+for country in historical_countries:
+    country_id = str(country.get("id", ""))
+    if not country_id or country_id in historical_ids:
+        raise SystemExit("Generated historical country IDs must be present and unique")
+    historical_ids.add(country_id)
+
+    capital = country.get("capital_position", [])
+    if capital:
+        validate_map_point(capital, f"world_1939.json.{country_id}.capital_position")
+        seed_capital = seed_by_id.get(country_id, {}).get("capital_position", [])
+        if seed_capital:
+            validate_map_point(seed_capital, f"countries.json.{country_id}.capital_position")
+            if max(abs(float(capital[i]) - float(seed_capital[i])) for i in range(2)) > 1.0:
+                raise SystemExit(
+                    f"{country_id} capital coordinates disagree between the historical map and seed data"
+                )
+
+    label = country.get("label", [])
+    if label:
+        validate_map_point(label, f"world_1939.json.{country_id}.label")
+
+    for polygon_index, polygon in enumerate(country.get("polygons", [])):
+        for ring_name in ("outer", "holes"):
+            rings = [polygon.get(ring_name, [])] if ring_name == "outer" else polygon.get(ring_name, [])
+            for ring_index, ring in enumerate(rings):
+                for point_index, point in enumerate(ring):
+                    validate_map_point(
+                        point,
+                        f"world_1939.json.{country_id}.polygons[{polygon_index}].{ring_name}[{ring_index}][{point_index}]",
+                    )
+if not {"GER", "POL", "GBR", "FRA", "SOV"}.issubset(historical_ids):
+    raise SystemExit("Generated historical map is missing one or more key 1939 countries")
+
 if "VISUAL_UPDATE_INTERVAL" not in army_script or "VISUAL_UPDATE_INTERVAL" not in air_naval_script:
     raise SystemExit("Moving unit map updates must be throttled for mobile performance")
 
