@@ -329,8 +329,8 @@ func _run_tests() -> void:
     _check(not polish_defender.is_empty(), "Polish defender test unit must exist.")
     _check(not polish_reserve.is_empty(), "Polish reserve test unit must exist.")
 
-    german_armor["position"] = Vector2(545.0, 165.0)
-    polish_defender["position"] = Vector2(555.0, 165.0)
+    german_armor["position"] = Vector2(545.0, 105.36)
+    polish_defender["position"] = Vector2(555.0, 105.36)
 
     var combat_manager = CombatManager.new(historical_countries, armies)
     var province_file := FileAccess.open("res://data/provinces.json", FileAccess.READ)
@@ -348,9 +348,9 @@ func _run_tests() -> void:
         province_manager.get_network_validation_errors().is_empty(),
         "Every operational-area link must reference an existing area and be reciprocal."
     )
-    var routed_destination := Vector2(559.0, 165.0)
+    var routed_destination := Vector2(559.0, 105.36)
     var movement_route: Array = province_manager.get_movement_route(
-        Vector2(522.0, 166.0),
+        Vector2(522.0, 106.6),
         routed_destination,
         "GER"
     )
@@ -365,7 +365,7 @@ func _run_tests() -> void:
     )
     _check(
         province_manager.get_movement_route(
-            Vector2(522.0, 166.0),
+            Vector2(522.0, 106.6),
             Vector2(100.0, 100.0),
             "GER"
         ).is_empty(),
@@ -389,20 +389,20 @@ func _run_tests() -> void:
 
     polish_reserve["destroyed"] = true
     polish_reserve["strength"] = 0
-    german_armor["position"] = Vector2(558.37, 164.64)
+    german_armor["position"] = Vector2(558.37, 104.92)
     combat_manager.check_conquests()
     _check(combat_manager.get_country_controller("POL") == "GER", "Reaching Warsaw after all Polish defenders are gone must capture Poland.")
 
     # Test operational-area capture independently from full-country conquest.
     german_armor["destroyed"] = false
     german_armor["strength"] = 14500
-    german_armor["position"] = Vector2(545.0, 165.0)
+    german_armor["position"] = Vector2(545.0, 105.36)
     polish_defender["destroyed"] = false
     polish_defender["strength"] = 11000
-    polish_defender["position"] = Vector2(559.0, 165.0)
+    polish_defender["position"] = Vector2(559.0, 105.36)
     polish_reserve["destroyed"] = false
     polish_reserve["strength"] = 9000
-    polish_reserve["position"] = Vector2(550.5, 176.0)
+    polish_reserve["position"] = Vector2(550.5, 119.63)
 
     var province_combat = CombatManager.new(historical_countries, armies)
     var province_manager_test = ProvinceManager.new(
@@ -416,9 +416,9 @@ func _run_tests() -> void:
         "A unit already inside a foreign area at scenario start must not capture it automatically."
     )
 
-    german_armor["position"] = Vector2(522.0, 166.0)
+    german_armor["position"] = Vector2(522.0, 106.6)
     province_manager_test.check_captures()
-    german_armor["position"] = Vector2(545.0, 165.0)
+    german_armor["position"] = Vector2(545.0, 105.36)
     province_manager_test.check_captures()
     _check(
         province_manager_test.get_controller("POL-WEST") == "GER",
@@ -429,7 +429,7 @@ func _run_tests() -> void:
     polish_defender["strength"] = 0
     polish_reserve["destroyed"] = true
     polish_reserve["strength"] = 0
-    german_armor["position"] = Vector2(559.0, 166.0)
+    german_armor["position"] = Vector2(559.0, 106.6)
     province_manager_test.check_captures()
     _check(province_manager_test.is_capital_captured("POL"), "Entering the Warsaw operational area after all defenders are gone should capture the capital area.")
 
@@ -454,8 +454,8 @@ func _run_tests() -> void:
             "destroyed": false
         }
     ]
-    ai_test_armies[0]["position"] = Vector2(522.0, 166.0)
-    ai_test_armies[1]["position"] = Vector2(559.0, 165.0)
+    ai_test_armies[0]["position"] = Vector2(522.0, 106.6)
+    ai_test_armies[1]["position"] = Vector2(559.0, 105.36)
     var ai_combat_test = CombatManager.new(historical_countries, ai_test_armies)
     var ai_province_manager = ProvinceManager.new(
         historical_countries,
@@ -485,7 +485,7 @@ func _run_tests() -> void:
     )
     var ai_target: Vector2 = ai_test_armies[1].get("target", Vector2.ZERO)
     _check(
-        ai_target == Vector2(522.0, 166.0),
+        ai_target == Vector2(522.0, 106.6),
         "The AI must target the nearest eligible enemy unit."
     )
     _check(
@@ -574,7 +574,7 @@ func _run_tests() -> void:
             "country_id": "GER",
             "strength": 10000,
             "initial_strength": 10000,
-            "position": Vector2(532.0, 172.0),
+            "position": Vector2(532.0, 114.27),
             "supplies_per_day": 2.0,
             "fuel_per_day": 1.0,
             "supply_level": 1.0
@@ -584,7 +584,7 @@ func _run_tests() -> void:
             "country_id": "GER",
             "strength": 10000,
             "initial_strength": 10000,
-            "position": Vector2(545.0, 165.0),
+            "position": Vector2(545.0, 105.36),
             "supplies_per_day": 2.0,
             "fuel_per_day": 1.0,
             "supply_level": 1.0
@@ -662,7 +662,7 @@ func _run_tests() -> void:
             "country_id": "GER",
             "type": "armor",
             "strength": 10000,
-            "position": Vector2(522.0, 166.0),
+            "position": Vector2(522.0, 106.6),
             "supply_level": 1.0,
             "moving": false
         },
@@ -671,7 +671,7 @@ func _run_tests() -> void:
             "country_id": "POL",
             "type": "infantry",
             "strength": 10000,
-            "position": Vector2(530.0, 166.0),
+            "position": Vector2(530.0, 106.6),
             "supply_level": 1.0,
             "moving": false
         }
@@ -682,7 +682,7 @@ func _run_tests() -> void:
             "country_id": "GER",
             "type": "armor",
             "strength": 10000,
-            "position": Vector2(522.0, 166.0),
+            "position": Vector2(522.0, 106.6),
             "supply_level": 0.0,
             "moving": false
         },
@@ -691,7 +691,7 @@ func _run_tests() -> void:
             "country_id": "POL",
             "type": "infantry",
             "strength": 10000,
-            "position": Vector2(530.0, 166.0),
+            "position": Vector2(530.0, 106.6),
             "supply_level": 1.0,
             "moving": false
         }
@@ -758,8 +758,8 @@ func _run_tests() -> void:
         "A fleet must move toward its sea patrol point over time."
     )
 
-    german_air["position"] = Vector2(532.0, 150.0)
-    polish_air["position"] = Vector2(556.0, 150.0)
+    german_air["position"] = Vector2(532.0, 88.26)
+    polish_air["position"] = Vector2(556.0, 88.26)
     german_air["mission"] = "patrol"
     polish_air["mission"] = "patrol"
     german_air["moving"] = false
@@ -773,8 +773,8 @@ func _run_tests() -> void:
         "Active hostile air patrols in range must exchange combat damage."
     )
 
-    german_fleet["position"] = Vector2(520.0, 132.0)
-    polish_fleet["position"] = Vector2(550.0, 132.0)
+    german_fleet["position"] = Vector2(520.0, 71.05)
+    polish_fleet["position"] = Vector2(550.0, 71.05)
     german_fleet["mission"] = "patrol"
     polish_fleet["mission"] = "patrol"
     german_fleet["moving"] = false
@@ -796,7 +796,7 @@ func _run_tests() -> void:
             "name": "German test unit",
             "type": "infantry",
             "strength": 10000,
-            "position": Vector2(500.0, 100.0),
+            "position": Vector2(500.0, 47.96),
             "moving": false,
             "destroyed": false,
             "in_battle": false
@@ -807,7 +807,7 @@ func _run_tests() -> void:
             "name": "Polish test unit",
             "type": "infantry",
             "strength": 10000,
-            "position": Vector2(510.0, 100.0),
+            "position": Vector2(510.0, 47.96),
             "moving": false,
             "destroyed": false,
             "in_battle": false
