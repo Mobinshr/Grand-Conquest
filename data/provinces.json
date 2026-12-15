@@ -5,64 +5,242 @@
       "id": "GER-WEST",
       "country_id": "GER",
       "name": "بخش غربی آلمان",
-      "center": [522.0, 166.0],
+      "center": [
+        522,
+        106.6
+      ],
       "capital": false,
-      "neighbors": ["GER-NORTH", "GER-SOUTH", "POL-WEST"],
-      "polygon": [[516,158],[527,158],[529,170],[519,176],[514,168]]
+      "neighbors": [
+        "GER-NORTH",
+        "GER-SOUTH",
+        "POL-WEST"
+      ],
+      "polygon": [
+        [
+          516,
+          97.05
+        ],
+        [
+          527,
+          97.05
+        ],
+        [
+          529,
+          111.66
+        ],
+        [
+          519,
+          119.63
+        ],
+        [
+          514,
+          109.1
+        ]
+      ]
     },
     {
       "id": "GER-NORTH",
       "country_id": "GER",
       "name": "بخش شمالی آلمان",
-      "center": [532.0, 161.0],
+      "center": [
+        532,
+        100.54
+      ],
       "capital": true,
-      "neighbors": ["GER-WEST", "GER-SOUTH", "POL-WEST", "POL-NORTH"],
-      "polygon": [[527,154],[539,153],[543,163],[529,168]]
+      "neighbors": [
+        "GER-WEST",
+        "GER-SOUTH",
+        "POL-WEST",
+        "POL-NORTH"
+      ],
+      "polygon": [
+        [
+          527,
+          92.56
+        ],
+        [
+          539,
+          91.47
+        ],
+        [
+          543,
+          102.93
+        ],
+        [
+          529,
+          109.1
+        ]
+      ]
     },
     {
       "id": "GER-SOUTH",
       "country_id": "GER",
       "name": "بخش جنوبی آلمان",
-      "center": [529.0, 173.0],
+      "center": [
+        529,
+        115.59
+      ],
       "capital": false,
-      "neighbors": ["GER-WEST", "GER-NORTH", "POL-SOUTH"],
-      "polygon": [[519,168],[529,165],[539,169],[536,180],[523,181]]
+      "neighbors": [
+        "GER-WEST",
+        "GER-NORTH",
+        "POL-SOUTH"
+      ],
+      "polygon": [
+        [
+          519,
+          109.1
+        ],
+        [
+          529,
+          105.36
+        ],
+        [
+          539,
+          110.38
+        ],
+        [
+          536,
+          125.19
+        ],
+        [
+          523,
+          126.62
+        ]
+      ]
     },
     {
       "id": "POL-WEST",
       "country_id": "POL",
       "name": "بخش غربی لهستان",
-      "center": [545.0, 165.0],
+      "center": [
+        545,
+        105.36
+      ],
       "capital": false,
-      "neighbors": ["GER-WEST", "GER-NORTH", "POL-NORTH", "POL-SOUTH"],
-      "polygon": [[539,158],[551,158],[553,169],[539,171]]
+      "neighbors": [
+        "GER-WEST",
+        "GER-NORTH",
+        "POL-NORTH",
+        "POL-SOUTH"
+      ],
+      "polygon": [
+        [
+          539,
+          97.05
+        ],
+        [
+          551,
+          97.05
+        ],
+        [
+          553,
+          110.38
+        ],
+        [
+          539,
+          112.96
+        ]
+      ]
     },
     {
       "id": "POL-NORTH",
       "country_id": "POL",
       "name": "بخش شمالی لهستان",
-      "center": [559.0, 159.0],
+      "center": [
+        559,
+        98.2
+      ],
       "capital": false,
-      "neighbors": ["GER-NORTH", "POL-WEST", "POL-CAPITAL"],
-      "polygon": [[551,153],[566,153],[570,162],[553,165]]
+      "neighbors": [
+        "GER-NORTH",
+        "POL-WEST",
+        "POL-CAPITAL"
+      ],
+      "polygon": [
+        [
+          551,
+          91.47
+        ],
+        [
+          566,
+          91.47
+        ],
+        [
+          570,
+          101.73
+        ],
+        [
+          553,
+          105.36
+        ]
+      ]
     },
     {
       "id": "POL-CAPITAL",
       "country_id": "POL",
       "name": "منطقهٔ ورشو",
-      "center": [559.0, 165.0],
+      "center": [
+        559,
+        105.36
+      ],
       "capital": true,
-      "neighbors": ["POL-NORTH", "POL-SOUTH"],
-      "polygon": [[552,162],[568,161],[569,171],[552,173]]
+      "neighbors": [
+        "POL-NORTH",
+        "POL-SOUTH"
+      ],
+      "polygon": [
+        [
+          552,
+          101.73
+        ],
+        [
+          568,
+          100.54
+        ],
+        [
+          569,
+          112.96
+        ],
+        [
+          552,
+          115.59
+        ]
+      ]
     },
     {
       "id": "POL-SOUTH",
       "country_id": "POL",
       "name": "بخش جنوبی لهستان",
-      "center": [546.0, 175.0],
+      "center": [
+        546,
+        118.27
+      ],
       "capital": false,
-      "neighbors": ["GER-SOUTH", "POL-WEST", "POL-CAPITAL"],
-      "polygon": [[538,170],[552,170],[556,180],[542,184]]
+      "neighbors": [
+        "GER-SOUTH",
+        "POL-WEST",
+        "POL-CAPITAL"
+      ],
+      "polygon": [
+        [
+          538,
+          111.66
+        ],
+        [
+          552,
+          111.66
+        ],
+        [
+          556,
+          125.19
+        ],
+        [
+          542,
+          130.96
+        ]
+      ]
     }
-  ]
+  ],
+  "coordinate_system": "equirectangular-1000x500"
 }
