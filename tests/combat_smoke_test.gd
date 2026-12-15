@@ -1,5 +1,7 @@
 extends SceneTree
 
+var _test_failures: int = 0
+
 const ArmyManager = preload("res://scripts/army_manager.gd")
 const CombatManager = preload("res://scripts/combat_manager.gd")
 const MainScript = preload("res://scripts/main.gd")
