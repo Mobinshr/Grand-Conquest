@@ -380,3 +380,29 @@ jobs:
           VERSION_NAME: ${{ steps.app_version.outputs.name }}
         run: |
           gh release delete-asset "$RELEASE_TAG" "Grand-Conquest-$VERSION_NAME.apk" --yes || true
+
+      - name: Keep only the five latest stable releases
+        if: github.event_name != 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          releases="$(gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/releases?per_page=100" | jq -c 'add // []')"
+          mapfile -t old_tags < <(
+            jq -r '
+              map(select(.draft == false and .prerelease == false and .published_at != null))
+              | sort_by(.published_at)
+              | reverse
+              | .[5:]
+              | .[].tag_name
+            ' <<< "$releases"
+          )
+
+          for tag in "${old_tags[@]}"; do
+            [[ -n "$tag" ]] || continue
+            echo "Deleting stable release outside the five newest: $tag"
+            gh release delete "$tag" --repo "$GITHUB_REPOSITORY" --cleanup-tag --yes
+          done
+
+          echo "Release cleanup complete. Kept the five newest stable releases."
