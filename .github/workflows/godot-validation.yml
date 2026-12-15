@@ -4,6 +4,7 @@ concurrency:
   group: grand-conquest-quality-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
+# Keep this workflow free of path filters: `quality` is a required check in Protect main.
 on:
   push:
     branches: [main]
