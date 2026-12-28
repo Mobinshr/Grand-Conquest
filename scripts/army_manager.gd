@@ -4,12 +4,21 @@ signal armies_changed(armies: Array, selected_id: String)
 
 var armies: Array = []
 var selected_id: String = ""
+var player_country_id: String = "GER"
 var _visual_update_elapsed: float = 0.0
 const VISUAL_UPDATE_INTERVAL: float = 1.0 / 20.0
 
 
 func _init() -> void:
     _load_armies()
+
+
+func set_player_country_id(country_id: String) -> bool:
+    var normalized := country_id.strip_edges()
+    if normalized.is_empty():
+        return false
+    player_country_id = normalized
+    return true
 
 
 func _load_armies() -> void:
@@ -69,6 +78,8 @@ func issue_move(destination: Vector2, route_points: Array = []) -> bool:
         if str(unit.get("id", "")) != selected_id:
             continue
         if bool(unit.get("destroyed", false)) or bool(unit.get("in_battle", false)):
+            return false
+        if str(unit.get("country_id", "")) != player_country_id:
             return false
 
         var current: Vector2 = unit.get("position", Vector2.ZERO)
