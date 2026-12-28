@@ -11,7 +11,7 @@ Grand Conquest follows the Mobin Apps QA baseline. The required GitHub check is 
 - Import Godot resources in headless mode to detect missing assets and script parse errors.
 - Run historical geometry and atlas regression tests.
 - Run camera tests for map zoom, pan, focal-point stability, and spatial culling.
-- Run gameplay smoke tests covering map selection, polygon holes, movement, combat, AI, economy, logistics, air/naval operations, diplomacy, and save/load. Failed checks return a non-zero process exit code.
+- Run gameplay smoke tests covering map selection, polygon holes, player-versus-AI command ownership, movement, combat, AI, economy, logistics, air/naval operations, diplomacy, and save/load. Failed checks return a non-zero process exit code.
 - The Android release workflow separately exports the APK and verifies package/version metadata and the permanent Mobin Apps signing certificate before publication.
 
 ## Manual device checks still required
