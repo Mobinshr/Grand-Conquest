@@ -9,7 +9,7 @@ Grand Conquest uses the CShapes 2.0 historical boundary dataset to obtain countr
 - Citation: Schvitz, Guy, Seraina Rüegger, Luc Girardin, Lars-Erik Cederman, Nils Weidmann, and Kristian Skrede Gleditsch (2022), “Mapping The International System, 1886-2017: The CShapes 2.0 Dataset,” Journal of Conflict Resolution, 66(1), 144–161.
 - Dataset license: **Creative Commons Attribution-NonCommercial-ShareAlike 4.0 International (CC BY-NC-SA 4.0)**.
 - The build script queries a public CShapes 2.0 ArcGIS feature layer for features whose validity interval contains the requested date, then simplifies the geometry for mobile rendering.
-- The generated map uses Web Mercator and wraps at the antimeridian.
+- The generated country geometry uses an equirectangular 2:1 projection (1000×500 map units), with antimeridian-crossing shapes split at both map edges. Starting armies, fleets, aircraft and operational areas use the same coordinate system.
 
 The CShapes dataset license applies to the downloaded and derived boundary data included in the game build. The game's own source code remains under the MIT license. The MIT code license does not relicense the CShapes data.
 

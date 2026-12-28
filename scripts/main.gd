@@ -18,7 +18,7 @@ const MONTH_NAMES: Array[String] = [
     "ژوئیه", "اوت", "سپتامبر", "اکتبر", "نوامبر", "دسامبر"
 ]
 
-const VERSION_TEXT := "۱.۱.۲"
+const VERSION_TEXT := "۱.۱.۵"
 
 var _countries: Array = []
 var _country_by_id: Dictionary = {}
@@ -38,6 +38,9 @@ var _autosave_day_counter: int = 0
 var _world_check_elapsed: float = 0.0
 const WORLD_CHECK_INTERVAL: float = 0.12
 var _world_map
+var _fps_panel: PanelContainer
+var _fps_label: Label
+var _fps_refresh_elapsed: float = 0.0
 
 var _date_label: Label
 var _speed_label: Label
@@ -67,6 +70,14 @@ var _army_supply_value_label: Label
 var _army_supply_row: HBoxContainer
 
 
+static func is_player_controlled_country(country_id: String, player_country_id: String) -> bool:
+    return (
+        not country_id.is_empty()
+        and not player_country_id.is_empty()
+        and country_id == player_country_id
+    )
+
+
 func _ready() -> void:
     set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
     var launch_with_save := bool(get_tree().root.get_meta("grand_conquest_continue", false))
@@ -84,6 +95,7 @@ func _ready() -> void:
         Callable(_combat_manager, "is_at_war"),
         Callable(_combat_manager, "set_country_war_state")
     )
+    _army_manager.set_player_country_id(_diplomacy_manager.player_country_id)
     _province_manager = ProvinceManager.new(
         _countries,
         _army_manager.armies,
@@ -103,6 +115,7 @@ func _ready() -> void:
     _air_naval_manager = AirNavalManager.new(
         Callable(_combat_manager, "is_at_war")
     )
+    _air_naval_manager.set_player_country_id(_diplomacy_manager.player_country_id)
 
     _province_manager.provinces_changed.connect(_on_provinces_changed)
     _province_manager.province_captured.connect(_on_province_captured)
@@ -125,6 +138,7 @@ func _ready() -> void:
     _combat_manager.country_captured.connect(_on_country_captured)
 
     _build_interface()
+    _build_fps_counter()
     _on_date_changed(_clock.day, _clock.month, _clock.year)
     _select_country(_selected_country_id)
     _update_army_panel()
@@ -149,6 +163,54 @@ func _process(delta: float) -> void:
         _combat_manager.check_for_battles()
         _province_manager.check_captures()
         _combat_manager.check_conquests()
+
+    if is_instance_valid(_fps_panel) and _fps_panel.visible:
+        _fps_refresh_elapsed += delta
+        if _fps_refresh_elapsed >= 0.25:
+            _fps_refresh_elapsed = 0.0
+            var current_fps := Engine.get_frames_per_second()
+            _fps_label.text = "FPS: %d" % current_fps
+            var fps_color := Color("#82d6a5")
+            if current_fps < 30:
+                fps_color = Color("#ef8f83")
+            elif current_fps < 50:
+                fps_color = Color("#f0c77b")
+            _fps_label.add_theme_color_override("font_color", fps_color)
+
+
+func _build_fps_counter() -> void:
+    _fps_panel = PanelContainer.new()
+    _fps_panel.name = "FPSCounter"
+    _fps_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+    _fps_panel.anchor_left = 1.0
+    _fps_panel.anchor_right = 1.0
+    _fps_panel.offset_left = -112.0
+    _fps_panel.offset_right = -12.0
+    _fps_panel.offset_top = 82.0
+    _fps_panel.offset_bottom = 116.0
+    _fps_panel.z_index = 50
+    _fps_panel.visible = bool(_game_settings.get_value("show_fps", true))
+    var style := StyleBoxFlat.new()
+    style.bg_color = Color("#071522", 0.92)
+    style.border_color = Color("#6f899d", 0.72)
+    style.set_border_width_all(1)
+    style.set_corner_radius_all(7)
+    style.content_margin_left = 9.0
+    style.content_margin_right = 9.0
+    style.content_margin_top = 4.0
+    style.content_margin_bottom = 4.0
+    _fps_panel.add_theme_stylebox_override("panel", style)
+    add_child(_fps_panel)
+
+    _fps_label = Label.new()
+    _fps_label.text = "FPS: --"
+    _fps_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+    _fps_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+    _fps_label.add_theme_font_size_override("font_size", 14)
+    _fps_label.add_theme_color_override("font_color", Color("#82d6a5"))
+    _fps_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+    _fps_panel.add_child(_fps_label)
+
 
 func _load_country_data() -> void:
     var seed_file := FileAccess.open("res://data/countries.json", FileAccess.READ)
@@ -599,8 +661,11 @@ func _on_unit_selected(unit_id: String) -> void:
     _army_manager.select_unit(unit_id)
     var unit: Dictionary = _army_manager.get_selected_unit()
     if not unit.is_empty():
-        _select_country(str(unit.get("country_id", "")))
-        if bool(unit.get("in_battle", false)):
+        var unit_country_id := str(unit.get("country_id", ""))
+        _select_country(unit_country_id)
+        if not is_player_controlled_country(unit_country_id, _diplomacy_manager.player_country_id):
+            _command_label.text = "این یگان تحت فرمان شما نیست؛ فقط می‌توانید وضعیت آن را مشاهده کنید."
+        elif bool(unit.get("in_battle", false)):
             _command_label.text = "این یگان در نبرد است و تا پایان درگیری حرکت نمی‌کند."
         else:
             _command_label.text = "یگان انتخاب شد؛ برای صدور فرمان، مقصد را روی نقشه لمس کنید."
@@ -613,12 +678,27 @@ func _on_special_force_selected(force_type: String, force_id: String) -> void:
     var force: Dictionary = _air_naval_manager.get_selected_force()
     if force.is_empty():
         return
-    _select_country(str(force.get("country_id", "")))
+    var force_country_id := str(force.get("country_id", ""))
+    _select_country(force_country_id)
     _update_special_force_panel()
-    _command_label.text = "یگان انتخاب شد؛ برای اجرای مأموریت گشت، مقصد را روی نقشه لمس کنید."
+    if not is_player_controlled_country(force_country_id, _diplomacy_manager.player_country_id):
+        _command_label.text = "این نیرو تحت فرمان شما نیست؛ فقط می‌توانید وضعیت آن را مشاهده کنید."
+    else:
+        _command_label.text = "یگان انتخاب شد؛ برای اجرای مأموریت گشت، مقصد را روی نقشه لمس کنید."
 
 
 func _on_special_force_destination_tapped(map_position: Vector2) -> void:
+    var force: Dictionary = _air_naval_manager.get_selected_force()
+    if force.is_empty():
+        _command_label.text = "ابتدا یک یگان هوایی یا دریایی را انتخاب کنید."
+        return
+    if not is_player_controlled_country(
+        str(force.get("country_id", "")),
+        _diplomacy_manager.player_country_id
+    ):
+        _command_label.text = "این نیرو تحت فرمان شما نیست؛ فقط می‌توانید وضعیت آن را مشاهده کنید."
+        return
+
     var destination := Vector2(
         clampf(map_position.x, 0.0, 1000.0),
         clampf(map_position.y, 0.0, 500.0)
@@ -686,7 +766,16 @@ func _on_map_tapped(map_position: Vector2) -> void:
         return
 
     var selected_unit: Dictionary = _army_manager.get_selected_unit()
-    if not selected_unit.is_empty() and bool(selected_unit.get("in_battle", false)):
+    if selected_unit.is_empty():
+        _command_label.text = "یگان انتخاب‌شده در دسترس نیست."
+        return
+    if not is_player_controlled_country(
+        str(selected_unit.get("country_id", "")),
+        _diplomacy_manager.player_country_id
+    ):
+        _command_label.text = "این یگان تحت فرمان شما نیست؛ فقط می‌توانید وضعیت آن را مشاهده کنید."
+        return
+    if bool(selected_unit.get("in_battle", false)):
         _command_label.text = "این یگان درگیر نبرد است و فعلاً فرمان حرکت نمی‌پذیرد."
         return
 
@@ -694,10 +783,6 @@ func _on_map_tapped(map_position: Vector2) -> void:
         clampf(map_position.x, 0.0, 1000.0),
         clampf(map_position.y, 0.0, 500.0)
     )
-    if selected_unit.is_empty():
-        _command_label.text = "یگان انتخاب‌شده در دسترس نیست."
-        return
-
     var route: Array = _province_manager.get_movement_route(
         selected_unit.get("position", Vector2.ZERO),
         destination,
@@ -800,6 +885,8 @@ func _on_load_game_pressed() -> void:
     if not _diplomacy_manager.load_save_state(state["diplomacy"]):
         _command_label.text = "روابط دیپلماتیک قابل بازیابی نیست."
         return
+    _army_manager.set_player_country_id(_diplomacy_manager.player_country_id)
+    _air_naval_manager.set_player_country_id(_diplomacy_manager.player_country_id)
     if not _air_naval_manager.load_save_state(state["air_naval"]):
         _command_label.text = "وضعیت نیروهای هوایی و دریایی قابل بازیابی نیست."
         return

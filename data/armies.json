@@ -10,7 +10,7 @@
       "strength": 14500,
       "position": [
         541,
-        165
+        105.36
       ],
       "speed": 26,
       "supplies_per_day": 5,
@@ -25,7 +25,7 @@
       "strength": 12000,
       "position": [
         532,
-        172
+        114.27
       ],
       "speed": 17,
       "supplies_per_day": 2.5,
@@ -40,7 +40,7 @@
       "strength": 11000,
       "position": [
         558.4,
-        164.6
+        104.87
       ],
       "speed": 17,
       "supplies_per_day": 2.5,
@@ -55,7 +55,7 @@
       "strength": 9000,
       "position": [
         550.5,
-        173
+        115.59
       ],
       "speed": 17,
       "supplies_per_day": 2,
@@ -70,7 +70,7 @@
       "strength": 13000,
       "position": [
         506.5,
-        172
+        114.27
       ],
       "speed": 17,
       "supplies_per_day": 2.5,
@@ -85,11 +85,12 @@
       "strength": 10000,
       "position": [
         499.6,
-        166.3
+        106.97
       ],
       "speed": 17,
       "supplies_per_day": 2.5,
       "fuel_per_day": 0.8
     }
-  ]
+  ],
+  "coordinate_system": "equirectangular-1000x500"
 }

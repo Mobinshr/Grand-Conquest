@@ -11,7 +11,8 @@ const DEFAULT_SETTINGS: Dictionary = {
     "show_capital_markers": true,
     "show_frontlines": true,
     "show_unit_markers": true,
-    "battle_notifications": true
+    "battle_notifications": true,
+    "show_fps": true
 }
 const VALID_SPEEDS: Array[int] = [0, 1, 2, 4, 8]
 const VALID_AUTOSAVE_INTERVALS: Array[int] = [1, 3, 7]
