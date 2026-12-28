@@ -28,6 +28,15 @@ func _run_tests() -> void:
     _check(MainMenuScript != null, "Main menu script must compile without parse errors.")
     _check(ResourceLoader.load("res://scenes/main.tscn") is PackedScene, "The project entry scene must load the main menu.")
     _check(ResourceLoader.load("res://scenes/game.tscn") is PackedScene, "The gameplay scene must be available to the menu.")
+    _check(
+        MainScript.is_player_controlled_country("GER", "GER"),
+        "The configured player country must be allowed to command its own units."
+    )
+    _check(
+        not MainScript.is_player_controlled_country("POL", "GER")
+        and not MainScript.is_player_controlled_country("", "GER"),
+        "A country other than the player country must remain view-only."
+    )
 
     var map_options_test = WorldMap.new()
     map_options_test.set_display_options({
@@ -504,6 +513,18 @@ func _run_tests() -> void:
         "GER"
     )
     _check(not movement_manager_route.is_empty(), "The movement manager test must receive a connected route.")
+    var polish_command_unit := _find_unit(movement_manager.armies, "POL-INF-1")
+    _check(not polish_command_unit.is_empty(), "A Polish AI unit must be available for command-ownership tests.")
+    var polish_command_start: Vector2 = polish_command_unit.get("position", Vector2.ZERO)
+    movement_manager.select_unit("POL-INF-1")
+    _check(
+        not movement_manager.issue_move(polish_command_start + Vector2(8.0, 0.0)),
+        "The player must not be able to issue movement orders to a Polish AI unit."
+    )
+    _check(
+        not bool(polish_command_unit.get("moving", false)),
+        "A rejected enemy movement order must not alter the AI unit state."
+    )
     movement_manager.select_unit("GER-INF-1")
     _check(
         movement_manager.issue_move(routed_destination, movement_manager_route),
@@ -719,6 +740,16 @@ func _run_tests() -> void:
     var german_air := _find_unit(air_naval_test.air_wings, "GER-AIR-1")
     var polish_air := _find_unit(air_naval_test.air_wings, "POL-AIR-1")
     _check(not german_air.is_empty() and not polish_air.is_empty(), "German and Polish air wings must be available.")
+    var polish_air_start: Vector2 = polish_air.get("position", Vector2.ZERO)
+    _check(
+        air_naval_test.select_force("air", "POL-AIR-1")
+        and not air_naval_test.issue_order(polish_air_start + Vector2(30.0, 0.0)),
+        "The player must not be able to assign patrol orders to a Polish AI air wing."
+    )
+    _check(
+        not bool(polish_air.get("moving", false)),
+        "A rejected air order must not alter the AI wing state."
+    )
     var air_start: Vector2 = german_air.get("position", Vector2.ZERO)
     var air_target := air_start + Vector2(30.0, 0.0)
     _check(
@@ -743,6 +774,16 @@ func _run_tests() -> void:
     var german_fleet := _find_unit(air_naval_test.fleets, "GER-NAVAL-1")
     var polish_fleet := _find_unit(air_naval_test.fleets, "POL-NAVAL-1")
     _check(not german_fleet.is_empty() and not polish_fleet.is_empty(), "German and Polish fleets must be available.")
+    var polish_fleet_start: Vector2 = polish_fleet.get("position", Vector2.ZERO)
+    _check(
+        air_naval_test.select_force("naval", "POL-NAVAL-1")
+        and not air_naval_test.issue_order(polish_fleet_start + Vector2(26.0, 0.0)),
+        "The player must not be able to assign patrol orders to a Polish AI fleet."
+    )
+    _check(
+        not bool(polish_fleet.get("moving", false)),
+        "A rejected naval order must not alter the AI fleet state."
+    )
     var fleet_start: Vector2 = german_fleet.get("position", Vector2.ZERO)
     var fleet_target := fleet_start + Vector2(26.0, 0.0)
     _check(
