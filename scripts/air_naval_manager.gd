@@ -7,6 +7,7 @@ var air_wings: Array = []
 var fleets: Array = []
 var selected_type: String = ""
 var selected_id: String = ""
+var player_country_id: String = "GER"
 var _war_checker: Callable
 var _visual_update_elapsed: float = 0.0
 const VISUAL_UPDATE_INTERVAL: float = 1.0 / 20.0
@@ -15,6 +16,14 @@ const VISUAL_UPDATE_INTERVAL: float = 1.0 / 20.0
 func _init(war_checker: Callable) -> void:
     _war_checker = war_checker
     _load_forces()
+
+
+func set_player_country_id(country_id: String) -> bool:
+    var normalized := country_id.strip_edges()
+    if normalized.is_empty():
+        return false
+    player_country_id = normalized
+    return true
 
 
 func _load_forces() -> void:
@@ -81,6 +90,8 @@ func get_selected_force() -> Dictionary:
 func issue_order(destination: Vector2) -> bool:
     var force := get_selected_force()
     if force.is_empty():
+        return false
+    if str(force.get("country_id", "")) != player_country_id:
         return false
 
     var current: Vector2 = force.get("position", Vector2.ZERO)
